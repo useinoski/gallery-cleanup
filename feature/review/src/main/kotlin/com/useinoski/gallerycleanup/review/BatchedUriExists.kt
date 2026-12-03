@@ -32,6 +32,13 @@ internal fun parseMediaUri(uri: String): ParsedMediaUri? {
 }
 
 /**
+ * The `WHERE` text and bind args for `_ID IN (?,?,...)`. Pure, so JVM tests can
+ * check it. Ids are bound as strings, never pasted into the SQL.
+ */
+internal fun idInSelection(idColumn: String, ids: List<Long>): Pair<String, Array<String>> =
+    "$idColumn IN (${ids.joinToString(",") { "?" }})" to Array(ids.size) { ids[it].toString() }
+
+/**
  * Builds a [UriExists] that asks once per collection and 900-id chunk, never
  * once per file. Work runs on [dispatcher] (production: `Dispatchers.IO`), so
  * the main thread is never blocked; `withContext` switches there and back.

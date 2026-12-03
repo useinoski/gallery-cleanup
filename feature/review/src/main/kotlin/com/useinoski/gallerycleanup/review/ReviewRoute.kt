@@ -138,14 +138,9 @@ private fun ReviewRouteBody(
                 MediaCollection.Audio -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
             val idColumn = MediaStore.MediaColumns._ID
+            val (selection, args) = idInSelection(idColumn, ids)
             appContext.contentResolver
-                .query(
-                    base,
-                    arrayOf(idColumn),
-                    "$idColumn IN (${ids.joinToString(",") { "?" }})",
-                    Array(ids.size) { ids[it].toString() },
-                    null,
-                )
+                .query(base, arrayOf(idColumn), selection, args, null)
                 ?.use { cursor ->
                     buildSet { while (cursor.moveToNext()) add(cursor.getLong(0)) }
                 }
