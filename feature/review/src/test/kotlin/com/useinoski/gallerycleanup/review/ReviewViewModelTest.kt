@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.review
 
+import android.content.IntentSender
 import androidx.lifecycle.SavedStateHandle
 import com.useinoski.gallerycleanup.data.AnalysisOutcome
 import com.useinoski.gallerycleanup.data.ReviewStatus
@@ -342,15 +343,55 @@ class ReviewViewModelTest {
         assertTrue(viewModel.keepNotice.value is ReviewNotice.Kept)
     }
 
+    @Test
+    fun trashRequestFailureShowsNoticeKeepsSelectionAndMarksNothing() = runTest {
+        // A real IntentSender cannot be built in a JVM test, so the success
+        // path is covered in TrashCoordinatorTest with a String request type.
+        val upstream = MutableStateFlow(
+            listOf(row(id = 1, category = ScanCategory.Screenshot), row(id = 2, category = ScanCategory.Screenshot)),
+        )
+        val decisions = RecordingDecisions(upstream)
+        val requested = mutableListOf<List<String>>()
+        val vm = viewModel(
+            MediaCategory.Screenshots, upstream, decisions,
+            trashRequests = TrashRequestFactory { uris ->
+                requested += uris
+                throw SecurityException("no access")
+            },
+        )
+        vm.selectAll()
+        vm.trashSelected()
+        assertEquals(1, requested.size)
+        assertEquals(ReviewNotice.TrashFailed, vm.keepNotice.value)
+        assertTrue(decisions.trashed.isEmpty())
+        assertEquals(setOf("Image:1", "Image:2"), vm.selection.value)
+        assertNull(vm.trashLaunch.value)
+        assertFalse(vm.trashRunning.value)
+        // Keep still works afterwards: the guard was released.
+        vm.keepSelected()
+        assertEquals(1, decisions.kept.size)
+    }
+
+    @Test
+    fun trashIsIgnoredWithNothingSelected() = runTest {
+        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.Screenshot)))
+        val vm = viewModel(MediaCategory.Screenshots, upstream)
+        vm.trashSelected()
+        assertNull(vm.trashLaunch.value)
+        assertNull(vm.keepNotice.value)
+    }
+
     private fun viewModel(
         category: MediaCategory,
         pending: Flow<List<ScanResult>>,
         decisions: ReviewDecisions = NoDecisions,
         savedState: SavedStateHandle = SavedStateHandle(),
+        trashRequests: TrashRequestFactory<IntentSender> = TrashRequestFactory { error("no trash expected") },
     ): ReviewViewModel = ReviewViewModel(
         category = category.toReviewCategory(),
         pending = pending,
         decisions = decisions,
+        trashRequests = trashRequests,
         savedState = savedState,
         started = SharingStarted.Eagerly,
     )
@@ -490,6 +531,7 @@ class ReviewCategoryTest {
 private object NoDecisions : ReviewDecisions {
     override suspend fun markKept(keys: Collection<MediaKey>) = Unit
     override suspend fun markPending(keys: Collection<MediaKey>) = Unit
+    override suspend fun markTrashed(keys: Collection<MediaKey>) = Unit
 }
 
 /**
@@ -511,6 +553,10 @@ private class ThrowingDecisions(
         setStatus(keys, ReviewStatus.Pending)
     }
 
+    override suspend fun markTrashed(keys: Collection<MediaKey>) {
+        setStatus(keys, ReviewStatus.Trashed)
+    }
+
     private fun setStatus(keys: Collection<MediaKey>, status: ReviewStatus) {
         val selected = keys.toSet()
         rows.value = rows.value.map { row ->
@@ -529,6 +575,12 @@ private class RecordingDecisions(
 ) : ReviewDecisions {
     val kept = mutableListOf<List<MediaKey>>()
     val pending = mutableListOf<List<MediaKey>>()
+    val trashed = mutableListOf<List<MediaKey>>()
+
+    override suspend fun markTrashed(keys: Collection<MediaKey>) {
+        trashed += keys.toList()
+        setStatus(keys, ReviewStatus.Trashed)
+    }
 
     override suspend fun markKept(keys: Collection<MediaKey>) {
         kept += keys.toList()
