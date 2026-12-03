@@ -25,6 +25,7 @@ import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.data.roomScanResultStore
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -125,20 +126,29 @@ private fun ReviewRouteBody(
             MediaStore.createTrashRequest(appContext.contentResolver, uris.map(Uri::parse), true).intentSender
         }
     }
-    // Real check: ask the ContentResolver whether the row is still there. A
-    // query that throws (e.g. SecurityException) counts as "still present", so
-    // a file that may exist is never skipped; the trash request or the error
-    // snackbar then deals with it.
+    // Real check: one `_ID IN (...)` query per collection and 900 ids, on
+    // Dispatchers.IO. A query that throws or returns no cursor counts as
+    // "still present" (see batchedUriExists), so a file that may exist is never
+    // skipped; the trash request or the error snackbar then deals with it.
     val uriExists = remember(appContext) {
-        UriExists { uri ->
-            try {
-                appContext.contentResolver
-                    .query(Uri.parse(uri), arrayOf(MediaStore.MediaColumns._ID), null, null, null)
-                    ?.use { cursor -> cursor.moveToFirst() }
-                    ?: true // null cursor: provider could not answer, assume present
-            } catch (_: Exception) {
-                true
+        batchedUriExists(Dispatchers.IO) { collection, ids ->
+            val base = when (collection) {
+                MediaCollection.Images -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                MediaCollection.Video -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                MediaCollection.Audio -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             }
+            val idColumn = MediaStore.MediaColumns._ID
+            appContext.contentResolver
+                .query(
+                    base,
+                    arrayOf(idColumn),
+                    "$idColumn IN (${ids.joinToString(",") { "?" }})",
+                    Array(ids.size) { ids[it].toString() },
+                    null,
+                )
+                ?.use { cursor ->
+                    buildSet { while (cursor.moveToNext()) add(cursor.getLong(0)) }
+                }
         }
     }
     val viewModel: ReviewViewModel = viewModel(

@@ -22,13 +22,16 @@ internal fun interface TrashRequestFactory<R> {
 }
 
 /**
- * Says whether the file behind [uri] still exists. Same idea as
- * [TrashRequestFactory]: the real one queries the ContentResolver, tests pass a
- * fake. A check that cannot tell (query threw) must answer true, so a file that
- * may still exist is never skipped.
+ * Answers, for a whole batch at once, which of [uris] still exist. Same idea as
+ * [TrashRequestFactory]: the real one queries the ContentResolver (see
+ * [batchedUriExists]), tests pass a fake. `suspend` means the function may
+ * pause and run on another thread, so a slow query never blocks the main
+ * thread. The result holds the original strings. A check that cannot tell
+ * (query threw) must include those URIs, so a file that may still exist is
+ * never skipped.
  */
 internal fun interface UriExists {
-    fun exists(uri: String): Boolean
+    suspend fun existing(uris: List<String>): Set<String>
 }
 
 /** One file to trash: its key (for the database) and URI (for the request). */
@@ -57,11 +60,11 @@ internal data class TrashProgress(val current: List<MediaKey>, val remaining: Li
  * - exception while building a request or in markTrashed: call [onFailed], stop.
  *
  * Files deleted outside the app: before a request is built, items whose
- * [exists] answers false are dropped. They are never marked and cause no error.
+ * [exists] leaves out are dropped. They are never marked and cause no error.
  * If every selected item is gone, nothing is shown and [onAllTrashed] still
  * runs so the selection clears. If the factory throws
  * `IllegalArgumentException` (a stale URI the check missed), the request is
- * rebuilt ONCE from the URIs that still pass [exists]. An empty retry set
+ * rebuilt ONCE from the URIs that still pass [exists] (one more batched call). An empty retry set
  * counts as gone (batch skipped); a second failure, or any other exception,
  * calls [onFailed].
  *
@@ -76,7 +79,9 @@ internal data class TrashProgress(val current: List<MediaKey>, val remaining: Li
  * process died and no result is ever delivered, the chain stays active and
  * nothing is marked; the user must leave the screen and come back.
  *
- * Everything runs on the main thread, so there is no locking.
+ * The state is touched only from the main thread (the ViewModel launches
+ * [start] and [onResult] on its scope); [exists] switches threads itself, so
+ * there is no locking.
  */
 internal class TrashCoordinator<R>(
     private val factory: TrashRequestFactory<R>,
@@ -87,7 +92,7 @@ internal class TrashCoordinator<R>(
     restored: TrashProgress? = null,
     private val uriFor: (MediaKey) -> String? = { null },
     private val maxBatch: Int = MAX_TRASH_BATCH,
-    private val exists: UriExists = UriExists { true },
+    private val exists: UriExists = UriExists { uris -> uris.toSet() },
     private val awaitGrid: suspend () -> Unit = {},
 ) {
     private var current: List<MediaKey> = restored?.current.orEmpty()
@@ -106,7 +111,7 @@ internal class TrashCoordinator<R>(
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
     /** Begins a chain. No items: nothing is requested. Already active: ignored. */
-    fun start(items: List<TrashItem>) {
+    suspend fun start(items: List<TrashItem>) {
         if (items.isEmpty() || _active.value) return
         _active.value = true
         items.forEach { item -> uris[item.key] = item.uri }
@@ -143,13 +148,13 @@ internal class TrashCoordinator<R>(
     }
 
     /** Takes the next batch off [remaining], or reports success when none is left. */
-    private fun advance() {
+    private suspend fun advance() {
         while (remaining.isNotEmpty()) {
             val chunk = remaining.take(maxBatch)
             remaining = remaining.drop(chunk.size)
-            var resolved = chunk
+            val candidates = chunk
                 .mapNotNull { key -> (uris[key] ?: uriFor(key))?.let { uri -> TrashItem(key, uri) } }
-                .filter { item -> exists.exists(item.uri) }
+            var resolved = keepExisting(candidates)
             if (resolved.isEmpty()) continue
             val request = try {
                 build(resolved)
@@ -157,7 +162,7 @@ internal class TrashCoordinator<R>(
                 throw cancelled
             } catch (_: IllegalArgumentException) {
                 // Stale URI: retry once with only the URIs that still exist.
-                resolved = resolved.filter { item -> exists.exists(item.uri) }
+                resolved = keepExisting(resolved)
                 if (resolved.isEmpty()) continue
                 try {
                     build(resolved)
@@ -178,6 +183,13 @@ internal class TrashCoordinator<R>(
         }
         finish()
         onAllTrashed()
+    }
+
+    /** One [exists] call for the whole list; empty list needs no call. */
+    private suspend fun keepExisting(items: List<TrashItem>): List<TrashItem> {
+        if (items.isEmpty()) return items
+        val present = exists.existing(items.map { item -> item.uri })
+        return items.filter { item -> item.uri in present }
     }
 
     private fun build(items: List<TrashItem>): R = factory.create(items.map { item -> item.uri })
