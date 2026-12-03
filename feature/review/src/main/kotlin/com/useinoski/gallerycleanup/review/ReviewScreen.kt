@@ -49,8 +49,10 @@ import androidx.compose.ui.unit.dp
  * which is the ViewModel form of `rememberSaveable`.
  *
  * A long-press starts selection. While [selectedKeys] is not empty, a tap
- * toggles the cell instead of revealing it. A selected sensitive cell is
- * drawn blurred even if it was revealed a moment ago.
+ * toggles the cell instead of revealing it. A selected Sensitive or Immodest
+ * cell stays blurred even if it was revealed a moment ago. The thumbnail
+ * asks [thumbnailPrivacy] with the selection flag, the same decision a plain
+ * cell uses.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

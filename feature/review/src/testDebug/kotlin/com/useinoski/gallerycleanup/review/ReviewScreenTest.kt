@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import com.useinoski.gallerycleanup.data.ScanCategory
+import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
 import org.junit.Assert.assertEquals
@@ -205,6 +206,47 @@ class ReviewScreenTest {
     }
 
     @Test
+    fun immodestAndSensitiveStayBlurredPlainAndSelected() {
+        val cases = listOf(
+            CellBlur(ScanCategory.Sensitive, selected = false, ThumbnailPrivacy.Blurred),
+            CellBlur(ScanCategory.Sensitive, selected = true, ThumbnailPrivacy.Blurred),
+            CellBlur(ScanCategory.Immodest, selected = false, ThumbnailPrivacy.Blurred),
+            CellBlur(ScanCategory.Immodest, selected = true, ThumbnailPrivacy.Blurred),
+            CellBlur(ScanCategory.Screenshot, selected = false, ThumbnailPrivacy.Clear),
+            CellBlur(ScanCategory.Screenshot, selected = true, ThumbnailPrivacy.Clear),
+        )
+        val shown = mutableStateOf(cases.first())
+        compose.setContent {
+            val case = shown.value
+            val state = listOf(scanned(case.category)).toReviewUiState(case.category)
+            val cell = (state as ReviewUiState.Items).items.single()
+            MaterialTheme {
+                ReviewScreen(
+                    category = case.category.toReviewCategory(),
+                    state = state,
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    sdkInt = 34,
+                    selectedKeys = if (case.selected) setOf(cell.stableKey) else emptySet(),
+                )
+            }
+        }
+        cases.forEach { case ->
+            shown.value = case
+            compose.waitForIdle()
+            val cell = listOf(scanned(case.category)).toReviewUiState(case.category)
+            val item = (cell as ReviewUiState.Items).items.single()
+            assertEquals(case.category.isBlurred(), item.sensitive)
+            compose.onNodeWithTag(item.testTag).assert(privacy(case.expected))
+            if (case.selected) {
+                compose.onNodeWithTag(item.checkTag, useUnmergedTree = true).assertIsDisplayed()
+            } else {
+                compose.onAllNodesWithTag(item.checkTag, useUnmergedTree = true).assertCountEquals(0)
+            }
+        }
+    }
+
+    @Test
     fun longPressSelectsWithoutRevealingAndTapTogglesTheCheck() {
         val sensitive = item(id = 7, uri = "content://sensitive", sensitive = true)
         val selected = mutableStateOf(emptySet<String>())
@@ -308,6 +350,16 @@ class ReviewScreenTest {
         assertTrue(obscured.height >= source.height)
     }
 
+    private fun scanned(category: ScanCategory) = ScanResult(
+        mediaStoreId = 1,
+        contentUri = "content://media/external/images/media/1",
+        mediaType = MediaType.Image,
+        category = category,
+        confidence = 0.9f,
+        modelVersion = "test",
+        scannedAtEpochMillis = 1,
+    )
+
     private fun show(
         category: ScanCategory,
         items: List<ReviewItem>,
@@ -336,6 +388,12 @@ class ReviewScreenTest {
 
     private fun privacy(expected: ThumbnailPrivacy) = SemanticsMatcher.expectValue(ThumbnailPrivacyKey, expected)
 }
+
+private data class CellBlur(
+    val category: ScanCategory,
+    val selected: Boolean,
+    val expected: ThumbnailPrivacy,
+)
 
 private fun Context.findActivity(): Activity {
     var current: Context = this

@@ -37,6 +37,7 @@ internal data class ReviewItem(
     val id: Long,
     val mediaType: MediaType,
     val contentUri: String,
+    /** [ScanCategory.isBlurred]. Plain and selected cells both read this. */
     val sensitive: Boolean,
 )
 

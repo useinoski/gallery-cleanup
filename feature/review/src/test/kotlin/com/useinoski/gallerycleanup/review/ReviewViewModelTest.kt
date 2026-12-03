@@ -350,13 +350,82 @@ class ReviewViewModelTest {
 
 class ReviewCategoryTest {
     @Test
-    fun onlyNudityStartsBlurred() {
-        assertTrue(ScanCategory.Sensitive.toReviewCategory().sensitive)
-        ScanCategory.entries
-            .filter { category -> category != ScanCategory.Sensitive }
-            .forEach { category ->
-                assertFalse(category.name, category.toReviewCategory().sensitive)
-            }
+    fun sensitiveAndImmodestAreBlurredAndOtherCategoriesAreNot() {
+        assertTrue(ScanCategory.Sensitive.isBlurred())
+        assertTrue(ScanCategory.Immodest.isBlurred())
+        assertFalse(ScanCategory.Screenshot.isBlurred())
+        assertFalse(ScanCategory.People.isBlurred())
+        assertFalse(ScanCategory.Video.isBlurred())
+        val blurred = setOf(ScanCategory.Sensitive, ScanCategory.Immodest)
+        ScanCategory.entries.forEach { category ->
+            assertEquals(category.name, category in blurred, category.isBlurred())
+            assertEquals(category.name, category.isBlurred(), category.toReviewCategory().sensitive)
+        }
+    }
+
+    @Test
+    fun plainAndSelectedCellsUseTheSameBlurDecision() {
+        listOf(ScanCategory.Sensitive, ScanCategory.Immodest).forEach { category ->
+            assertEquals(category.name, ThumbnailPrivacy.Blurred, privacy(category, selected = false, sdkInt = 34))
+            assertEquals(category.name, ThumbnailPrivacy.Blurred, privacy(category, selected = true, sdkInt = 34))
+            assertEquals(category.name, ThumbnailPrivacy.Obscured, privacy(category, selected = false, sdkInt = 30))
+            assertEquals(category.name, ThumbnailPrivacy.Obscured, privacy(category, selected = true, sdkInt = 30))
+            // Tap-to-reveal clears a plain cell. Selecting it hides the photo again.
+            assertEquals(
+                category.name,
+                ThumbnailPrivacy.Clear,
+                privacy(category, selected = false, revealed = true, sdkInt = 34),
+            )
+            assertEquals(
+                category.name,
+                ThumbnailPrivacy.Blurred,
+                privacy(category, selected = true, revealed = true, sdkInt = 34),
+            )
+        }
+        listOf(ScanCategory.Screenshot, ScanCategory.People, ScanCategory.Video).forEach { category ->
+            assertEquals(category.name, ThumbnailPrivacy.Clear, privacy(category, selected = false, sdkInt = 34))
+            assertEquals(category.name, ThumbnailPrivacy.Clear, privacy(category, selected = true, sdkInt = 34))
+        }
+    }
+
+    @Test
+    fun pendingImmodestRowsAreMarkedBlurredLikeSensitive() {
+        listOf(ScanCategory.Sensitive, ScanCategory.Immodest).forEach { category ->
+            val item = pendingItem(category)
+            assertTrue(category.name, item.sensitive)
+            assertEquals(category.isBlurred(), item.sensitive)
+        }
+        listOf(ScanCategory.Screenshot, ScanCategory.People, ScanCategory.Video).forEach { category ->
+            assertFalse(category.name, pendingItem(category).sensitive)
+        }
+    }
+
+    private fun privacy(
+        category: ScanCategory,
+        selected: Boolean,
+        sdkInt: Int,
+        revealed: Boolean = false,
+    ): ThumbnailPrivacy = thumbnailPrivacy(
+        sensitive = category.isBlurred(),
+        revealed = revealed,
+        hasBitmap = true,
+        sdkInt = sdkInt,
+        selected = selected,
+    )
+
+    private fun pendingItem(category: ScanCategory): ReviewItem {
+        val state = listOf(
+            ScanResult(
+                mediaStoreId = 1,
+                contentUri = "content://media/external/images/media/1",
+                mediaType = MediaType.Image,
+                category = category,
+                confidence = 0.9f,
+                modelVersion = "test",
+                scannedAtEpochMillis = 1,
+            ),
+        ).toReviewUiState(category)
+        return (state as ReviewUiState.Items).items.single()
     }
 }
 
