@@ -66,6 +66,15 @@ interface ScanResultDao {
 
     @Query(
         """
+        UPDATE scan_results
+        SET review_status = :pending
+        WHERE media_type = :type AND media_store_id IN (:ids) AND review_status = :trashed
+        """,
+    )
+    suspend fun restoreTrashed(type: MediaType, ids: List<Long>, trashed: ReviewStatus, pending: ReviewStatus)
+
+    @Query(
+        """
         SELECT media_store_id, media_type
         FROM scan_results
         WHERE review_status = :status

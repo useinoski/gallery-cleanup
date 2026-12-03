@@ -14,9 +14,9 @@ enum class ReviewStatus {
     Kept,
 
     /**
-     * The user chose trash. The row stays until
-     * [RoomScanResultStore.remove] runs after the system trash dialog succeeds,
-     * so a cancelled dialog can be put back with [RoomScanResultStore.markPending].
+     * The user chose trash. A cancelled dialog can put the row back with
+     * [RoomScanResultStore.markPending]. A scan that finds the file again
+     * returns the row to pending with [RoomScanResultStore.restoreTrashed].
      */
     Trashed,
 }

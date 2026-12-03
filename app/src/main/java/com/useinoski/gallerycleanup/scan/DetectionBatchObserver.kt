@@ -39,6 +39,9 @@ private object NoCategoryRule : CategoryRule {
  * so the second delivery does not insert a second row. A row the user has
  * marked kept is skipped and is not rewritten.
  *
+ * Before classification, a trashed row returns to pending if its file
+ * appears in the batch. Normal MediaStore queries exclude files still in trash.
+ *
  * Videos and audio are not decoded. Videos go to [ScanCategory.Video] and
  * audio goes to [ScanCategory.Audio], which are the manual-review buckets
  * already on the review row. Photos go through [classifyImage]. A photo that
@@ -52,9 +55,9 @@ private object NoCategoryRule : CategoryRule {
  * A failure on one item is [AnalysisRecords.recordFailures], not a clean
  * photo. It does not fail the batch. [CancellationException] is rethrown.
  * Cancelling the worker must stop the page, not record the cancelled item
- * as a failure. [SecurityException] stops the page the same way and writes
- * nothing for it: the scanner records access revoked. A sibling that already
- * finished in this page is discarded with the rest. Partial photo access is
+ * as a failure. [SecurityException] stops the page and the scanner records
+ * access revoked. Classification results from this page are discarded,
+ * including those of siblings that already finished. Partial photo access is
  * not a [SecurityException]; MediaStore just returns the smaller library.
  *
  * At most [parallelism] images are decoded at once. The detectors hop to
@@ -82,6 +85,7 @@ internal class DetectionBatchObserver(
         for (item in items) {
             latest[MediaKey(item.type, item.id)] = item
         }
+        results.restoreTrashed(latest.keys)
         val kept = results.keptKeys()
         val pending = ArrayList<MediaItem>(latest.size)
         for ((key, item) in latest) {

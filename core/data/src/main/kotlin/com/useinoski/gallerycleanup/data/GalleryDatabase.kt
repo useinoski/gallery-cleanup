@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.data
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -82,6 +83,7 @@ fun roomScanResultStore(context: Context): RoomScanResultStore {
 }
 
 /** Runs a cross-module test with a fresh in-memory store and closes it afterward. */
+@VisibleForTesting
 suspend fun withInMemoryScanResultStoreForTest(
     context: Context,
     test: suspend (RoomScanResultStore) -> Unit,
