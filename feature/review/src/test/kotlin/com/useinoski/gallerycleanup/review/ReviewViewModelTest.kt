@@ -104,23 +104,23 @@ class ReviewViewModelTest {
     fun aLaterEmissionDropsRowsTheQueryNoLongerReturns() = runTest {
         val upstream = MutableStateFlow(
             listOf(
-                row(id = 2, category = ScanCategory.Screenshot, scannedAt = 30),
-                row(id = 1, category = ScanCategory.Screenshot, scannedAt = 10),
+                row(id = 2, category = ScanCategory.People, scannedAt = 30),
+                row(id = 1, category = ScanCategory.People, scannedAt = 10),
             ),
         )
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream)
+        val viewModel = viewModel(MediaCategory.People, upstream)
         assertEquals(listOf(2L, 1L), ids(viewModel))
         // Kept, trashed, or removed: observePending emits the list without that row.
-        upstream.value = listOf(row(id = 1, category = ScanCategory.Screenshot, scannedAt = 10))
+        upstream.value = listOf(row(id = 1, category = ScanCategory.People, scannedAt = 10))
         assertEquals(listOf(1L), ids(viewModel))
         upstream.value = emptyList()
         assertEquals(ReviewUiState.Empty, viewModel.uiState.value)
     }
 
     @Test
-    fun aScreenshotIsNotMarkedSensitive() = runTest {
-        val upstream = MutableStateFlow(listOf(row(id = 8, category = ScanCategory.Screenshot)))
-        val item = items(viewModel(MediaCategory.Screenshots, upstream)).single()
+    fun aPersonIsNotMarkedSensitive() = runTest {
+        val upstream = MutableStateFlow(listOf(row(id = 8, category = ScanCategory.People)))
+        val item = items(viewModel(MediaCategory.People, upstream)).single()
         assertFalse(item.sensitive)
         assertEquals("content://media/external/images/media/8", item.contentUri)
     }
@@ -129,11 +129,11 @@ class ReviewViewModelTest {
     fun longPressSelectsAndTapToggles() = runTest {
         val upstream = MutableStateFlow(
             listOf(
-                row(id = 1, category = ScanCategory.Screenshot),
-                row(id = 2, category = ScanCategory.Screenshot),
+                row(id = 1, category = ScanCategory.People),
+                row(id = 2, category = ScanCategory.People),
             ),
         )
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream)
+        val viewModel = viewModel(MediaCategory.People, upstream)
         val first = item(viewModel, 1)
         val second = item(viewModel, 2)
         assertFalse(viewModel.consumeBack())
@@ -171,8 +171,8 @@ class ReviewViewModelTest {
 
     @Test
     fun backClearsSelectionBeforeItLeaves() = runTest {
-        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.Screenshot)))
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream)
+        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.People)))
+        val viewModel = viewModel(MediaCategory.People, upstream)
         viewModel.startSelection(item(viewModel, 1))
         assertTrue(viewModel.consumeBack())
         assertTrue(viewModel.selection.value.isEmpty())
@@ -184,20 +184,20 @@ class ReviewViewModelTest {
         val handle = SavedStateHandle()
         val upstream = MutableStateFlow(
             listOf(
-                row(id = 1, category = ScanCategory.Screenshot),
-                row(id = 2, category = ScanCategory.Screenshot),
+                row(id = 1, category = ScanCategory.People),
+                row(id = 2, category = ScanCategory.People),
             ),
         )
-        val first = viewModel(MediaCategory.Screenshots, upstream, savedState = handle)
+        val first = viewModel(MediaCategory.People, upstream, savedState = handle)
         first.startSelection(item(first, 1))
         first.toggleSelection(item(first, 2))
 
-        val second = viewModel(MediaCategory.Screenshots, upstream, savedState = handle)
+        val second = viewModel(MediaCategory.People, upstream, savedState = handle)
         assertEquals(setOf("Image:1", "Image:2"), second.selection.value)
         assertEquals(setOf("Image:1", "Image:2"), visibleSelection(second.uiState.value, second.selection.value))
 
         second.clearSelection()
-        val third = viewModel(MediaCategory.Screenshots, upstream, savedState = handle)
+        val third = viewModel(MediaCategory.People, upstream, savedState = handle)
         assertTrue(third.selection.value.isEmpty())
     }
 
@@ -205,13 +205,13 @@ class ReviewViewModelTest {
     fun keepWritesKeptDropsTheRowsAndUndoRestoresThem() = runTest {
         val upstream = MutableStateFlow(
             listOf(
-                row(id = 1, category = ScanCategory.Screenshot),
-                row(id = 2, category = ScanCategory.Screenshot),
-                row(id = 3, category = ScanCategory.Screenshot),
+                row(id = 1, category = ScanCategory.People),
+                row(id = 2, category = ScanCategory.People),
+                row(id = 3, category = ScanCategory.People),
             ),
         )
         val decisions = RecordingDecisions(upstream)
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream, decisions)
+        val viewModel = viewModel(MediaCategory.People, upstream, decisions)
         viewModel.startSelection(item(viewModel, 1))
         viewModel.toggleSelection(item(viewModel, 3))
         viewModel.keepSelected()
@@ -259,9 +259,9 @@ class ReviewViewModelTest {
 
     @Test
     fun keepWithNothingSelectedDoesNotWrite() = runTest {
-        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.Screenshot)))
+        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.People)))
         val decisions = RecordingDecisions(upstream)
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream, decisions)
+        val viewModel = viewModel(MediaCategory.People, upstream, decisions)
         viewModel.keepSelected()
         assertTrue(decisions.kept.isEmpty())
         assertNull(viewModel.keepNotice.value)
@@ -272,12 +272,12 @@ class ReviewViewModelTest {
     fun aFailedKeepLeavesTheSelectionAndDoesNotShowKept() = runTest {
         val upstream = MutableStateFlow(
             listOf(
-                row(id = 1, category = ScanCategory.Screenshot),
-                row(id = 2, category = ScanCategory.Screenshot),
+                row(id = 1, category = ScanCategory.People),
+                row(id = 2, category = ScanCategory.People),
             ),
         )
         val decisions = ThrowingDecisions(upstream, keepError = IllegalStateException("disk full"))
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream, decisions)
+        val viewModel = viewModel(MediaCategory.People, upstream, decisions)
         viewModel.startSelection(item(viewModel, 1))
         viewModel.toggleSelection(item(viewModel, 2))
         viewModel.keepSelected()
@@ -314,9 +314,9 @@ class ReviewViewModelTest {
 
     @Test
     fun aCancelledKeepIsNotReportedAsADatabaseFailure() = runTest {
-        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.Screenshot)))
+        val upstream = MutableStateFlow(listOf(row(id = 1, category = ScanCategory.People)))
         val decisions = ThrowingDecisions(upstream, keepError = kotlinx.coroutines.CancellationException("stopped"))
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream, decisions)
+        val viewModel = viewModel(MediaCategory.People, upstream, decisions)
         viewModel.startSelection(item(viewModel, 1))
         viewModel.keepSelected()
 
@@ -327,12 +327,12 @@ class ReviewViewModelTest {
 
     @Test
     fun aCancelledUndoIsNotReportedAsADatabaseFailure() = runTest {
-        val upstream = MutableStateFlow(listOf(row(id = 6, category = ScanCategory.Screenshot)))
+        val upstream = MutableStateFlow(listOf(row(id = 6, category = ScanCategory.People)))
         val decisions = ThrowingDecisions(
             upstream,
             undoError = kotlinx.coroutines.CancellationException("stopped"),
         )
-        val viewModel = viewModel(MediaCategory.Screenshots, upstream, decisions)
+        val viewModel = viewModel(MediaCategory.People, upstream, decisions)
         viewModel.startSelection(item(viewModel, 6))
         viewModel.keepSelected()
         val kept = viewModel.keepNotice.value
@@ -408,13 +408,23 @@ class ReviewViewModelTest {
 }
 
 class ReviewCategoryTest {
+    private val hidden = setOf(MediaCategory.Screenshots, MediaCategory.ChatImages)
     private val blurred = setOf(MediaCategory.Sensitive, MediaCategory.Immodest)
 
     @Test
     fun immodestComesRightAfterSensitiveInTheListOrder() {
         val order = reviewCategoryOrder
-        assertEquals(MediaCategory.entries, order)
+        assertEquals(MediaCategory.entries - hidden, order)
         assertEquals(order.indexOf(MediaCategory.Sensitive) + 1, order.indexOf(MediaCategory.Immodest))
+    }
+
+    @Test
+    fun screenshotsAndChatImagesAreNotReviewLists() {
+        assertEquals(setOf(MediaCategory.Screenshots, MediaCategory.ChatImages), hidden)
+        hidden.forEach { assertFalse(it.name, it in reviewCategoryOrder) }
+        // The old Home route still resolves to the MediaCategory path, not the
+        // scan-bucket path. That list is empty because :core:data hides it.
+        assertEquals(MediaCategory.Screenshots, ScanCategory.Screenshot.toMediaCategoryOrNull())
     }
 
     @Test
@@ -486,7 +496,7 @@ class ReviewCategoryTest {
                 privacy(category, selected = true, revealed = true, sdkInt = 34),
             )
         }
-        listOf(MediaCategory.Screenshots, MediaCategory.People, MediaCategory.Videos).forEach { category ->
+        listOf(MediaCategory.People, MediaCategory.Videos).forEach { category ->
             assertEquals(category.name, ThumbnailPrivacy.Clear, privacy(category, selected = false, sdkInt = 34))
             assertEquals(category.name, ThumbnailPrivacy.Clear, privacy(category, selected = true, sdkInt = 34))
         }

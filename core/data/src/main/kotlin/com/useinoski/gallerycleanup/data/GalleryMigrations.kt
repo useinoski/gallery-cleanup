@@ -14,7 +14,8 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  *
  * Version 3 is [MIGRATION_2_3]. It adds `analysis_outcome` and does not
  * delete rows. Version 4 is [MIGRATION_3_4]. It adds `item_category` and
- * does not rewrite `scan_results`.
+ * does not rewrite `scan_results`. Version 5 is [MIGRATION_4_5]. It changes
+ * no table shape; it only deletes the screenshot and chat-image category rows.
  */
 val MIGRATION_1_2: Migration = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -167,6 +168,27 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
             """.trimIndent(),
         )
         db.execSQL(categoryBackfillSql())
+    }
+}
+
+/**
+ * Version 5 has the same schema as version 4. Screenshots and chat images are
+ * no longer categories, so this deletes only the `item_category` rows whose
+ * `category_id` is `screenshots` or `chat-images`
+ * ([HIDDEN_SCREENSHOTS_ID], [HIDDEN_CHAT_IMAGES_ID]).
+ *
+ * Other category rows stay, so an item that was also `people` is still in the
+ * people list. `scan_results` is not touched: Kept, Trashed, and Pending
+ * decisions, outcomes, and failure counts stay as they were. No other table
+ * changes. Because the shape is the same, `5.json` matches `4.json` except
+ * for the version and identity hash.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "DELETE FROM `item_category` WHERE `category_id` IN " +
+                "('$HIDDEN_SCREENSHOTS_ID', '$HIDDEN_CHAT_IMAGES_ID')",
+        )
     }
 }
 

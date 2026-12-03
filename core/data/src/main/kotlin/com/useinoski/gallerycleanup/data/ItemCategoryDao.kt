@@ -102,22 +102,7 @@ abstract class ItemCategoryDao {
      * outcome, and present-file filters as [observePending] without changing
      * that query.
      */
-    @Query(
-        """
-        SELECT item_category.category_id AS categoryId, COUNT(*) AS count
-        FROM scan_results
-        INNER JOIN item_category
-            ON item_category.media_store_id = scan_results.media_store_id
-            AND item_category.media_type = scan_results.media_type
-        LEFT JOIN media_item
-            ON media_item.type = scan_results.media_type
-            AND media_item.media_id = scan_results.media_store_id
-        WHERE scan_results.review_status = :status
-            AND scan_results.analysis_outcome != :failedOutcome
-            AND (media_item.media_id IS NULL OR media_item.removed = 0)
-        GROUP BY item_category.category_id
-        """,
-    )
+    @Query(OBSERVE_PENDING_COUNTS_SQL)
     abstract fun observePendingCounts(
         status: ReviewStatus,
         failedOutcome: AnalysisOutcome,
@@ -127,11 +112,25 @@ abstract class ItemCategoryDao {
 data class MediaCategoryCountRow(val categoryId: String, val count: Int)
 
 /**
+ * Screenshots and chat images are no longer review lists. Their
+ * `item_category` rows may still exist (the scanner can write them), but the
+ * pending list and the counts skip them. An item that also has another
+ * category still shows up under that one. These literals equal
+ * `MediaCategory.Screenshots.id` and `MediaCategory.ChatImages.id`; a test
+ * checks it, because an annotation needs a compile-time constant and an enum
+ * property is not one.
+ */
+internal const val HIDDEN_SCREENSHOTS_ID: String = "screenshots"
+internal const val HIDDEN_CHAT_IMAGES_ID: String = "chat-images"
+private const val HIDDEN_CATEGORY_IDS_SQL = "'$HIDDEN_SCREENSHOTS_ID', '$HIDDEN_CHAT_IMAGES_ID'"
+
+/**
  * Pending scored rows that have this category and are still in the library.
  *
  * The join is the same present-file test as [ScanResultDao]: a missing
  * `media_item` row stays visible, and `removed = 1` hides the row. Category
- * membership is `item_category`, not `scan_results.category`.
+ * membership is `item_category`, not `scan_results.category`. Hidden
+ * categories (see [HIDDEN_SCREENSHOTS_ID]) never match.
  */
 private const val OBSERVE_PENDING_BY_MEDIA_CATEGORY_SQL = """
     SELECT scan_results.*
@@ -146,5 +145,22 @@ private const val OBSERVE_PENDING_BY_MEDIA_CATEGORY_SQL = """
         AND scan_results.review_status = :status
         AND scan_results.analysis_outcome != :failedOutcome
         AND (media_item.media_id IS NULL OR media_item.removed = 0)
+        AND item_category.category_id NOT IN ($HIDDEN_CATEGORY_IDS_SQL)
     ORDER BY scan_results.scanned_at_epoch_millis DESC, scan_results.media_store_id DESC
 """
+
+private const val OBSERVE_PENDING_COUNTS_SQL = """
+        SELECT item_category.category_id AS categoryId, COUNT(*) AS count
+        FROM scan_results
+        INNER JOIN item_category
+            ON item_category.media_store_id = scan_results.media_store_id
+            AND item_category.media_type = scan_results.media_type
+        LEFT JOIN media_item
+            ON media_item.type = scan_results.media_type
+            AND media_item.media_id = scan_results.media_store_id
+        WHERE scan_results.review_status = :status
+            AND scan_results.analysis_outcome != :failedOutcome
+            AND (media_item.media_id IS NULL OR media_item.removed = 0)
+            AND item_category.category_id NOT IN ($HIDDEN_CATEGORY_IDS_SQL)
+        GROUP BY item_category.category_id
+        """

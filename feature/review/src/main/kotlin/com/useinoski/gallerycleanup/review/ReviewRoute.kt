@@ -96,6 +96,8 @@ fun ReviewRoute(
 internal fun ScanCategory.toMediaCategoryOrNull(): MediaCategory? = when (this) {
     ScanCategory.Sensitive -> MediaCategory.Sensitive
     ScanCategory.Immodest -> MediaCategory.Immodest
+    // Not a list any more: this still maps so the route uses the
+    // item_category query, which returns nothing for Screenshots.
     ScanCategory.Screenshot -> MediaCategory.Screenshots
     ScanCategory.People -> MediaCategory.People
     ScanCategory.Video -> MediaCategory.Videos

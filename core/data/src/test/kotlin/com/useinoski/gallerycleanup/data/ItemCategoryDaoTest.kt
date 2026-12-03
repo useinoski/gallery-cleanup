@@ -59,19 +59,19 @@ class ItemCategoryDaoTest {
         categories.replace(
             mediaStoreId = 4,
             mediaType = MediaType.Image,
-            categories = setOf(MediaCategory.Screenshots, MediaCategory.Sensitive),
+            categories = setOf(MediaCategory.Videos, MediaCategory.Sensitive),
         )
 
         assertEquals(
-            setOf("screenshots", "sensitive"),
+            setOf("videos", "sensitive"),
             rawCategoryIds(4, MediaType.Image),
         )
         assertTrue(MediaCategory.Experimental.experimental)
         assertEquals(
-            setOf(MediaCategory.Screenshots, MediaCategory.Sensitive),
+            setOf(MediaCategory.Videos, MediaCategory.Sensitive),
             categories.categoryIds(4, MediaType.Image).toSet(),
         )
-        assertEquals(listOf(4L), pendingIds(MediaCategory.Screenshots))
+        assertEquals(listOf(4L), pendingIds(MediaCategory.Videos))
         assertEquals(listOf(4L), pendingIds(MediaCategory.Sensitive))
         assertTrue(pendingIds(MediaCategory.People).isEmpty())
 
@@ -88,7 +88,7 @@ class ItemCategoryDaoTest {
             setOf(MediaCategory.People, MediaCategory.Experimental),
             categories.categoryIds(4, MediaType.Image).toSet(),
         )
-        assertTrue(pendingIds(MediaCategory.Screenshots).isEmpty())
+        assertTrue(pendingIds(MediaCategory.Videos).isEmpty())
         assertTrue(pendingIds(MediaCategory.Sensitive).isEmpty())
         assertEquals(listOf(4L), pendingIds(MediaCategory.People))
         assertEquals(listOf(4L), pendingIds(MediaCategory.Experimental))
@@ -104,7 +104,7 @@ class ItemCategoryDaoTest {
                 sample(id = 8, category = ScanCategory.Unflagged, confidence = 0f, modelVersion = MODEL_VERSION_NONE),
             ),
         )
-        categories.replace(8, MediaType.Image, setOf(MediaCategory.Screenshots, MediaCategory.ChatImages))
+        categories.replace(8, MediaType.Image, setOf(MediaCategory.Experimental, MediaCategory.ChatImages))
         categories.replace(8, MediaType.Image, emptySet())
 
         assertTrue(rawCategoryIds(8, MediaType.Image).isEmpty())
@@ -141,23 +141,23 @@ class ItemCategoryDaoTest {
             scannedAtEpochMillis = 70,
         )
         listOf(1L, 2L, 3L, 4L, 6L, 8L).forEach { id ->
-            categories.replace(id, MediaType.Image, setOf(MediaCategory.Screenshots))
+            categories.replace(id, MediaType.Image, setOf(MediaCategory.Experimental))
         }
         categories.replace(
             6,
             MediaType.Image,
-            setOf(MediaCategory.Screenshots, MediaCategory.Sensitive),
+            setOf(MediaCategory.Experimental, MediaCategory.Sensitive),
         )
         categories.replace(5, MediaType.Image, setOf(MediaCategory.Sensitive))
         categories.replace(4, MediaType.Image, setOf(MediaCategory.Sensitive))
         store.upsertBatch(listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L).map { id -> media(id) })
         store.markRemoved(listOf(MediaKey(MediaType.Image, 8)))
 
-        assertEquals(listOf(1L, 6L, 2L), pendingIds(MediaCategory.Screenshots))
+        assertEquals(listOf(1L, 6L, 2L), pendingIds(MediaCategory.Experimental))
         assertEquals(listOf(6L), pendingIds(MediaCategory.Sensitive))
         assertTrue(pendingIds(MediaCategory.People).isEmpty())
         assertTrue(pendingIds(MediaCategory.Music).isEmpty())
-        assertEquals(setOf("screenshots"), rawCategoryIds(8, MediaType.Image))
+        assertEquals(setOf("experimental"), rawCategoryIds(8, MediaType.Image))
         assertEquals(setOf(MediaCategory.Sensitive), categories.categoryIds(5, MediaType.Image).toSet())
         val failed = database.scanResultDao().find(5, MediaType.Image)
         assertEquals(AnalysisOutcome.Failed, failed!!.analysisOutcome)
@@ -169,12 +169,12 @@ class ItemCategoryDaoTest {
     fun observeEmitsAgainWhenTheFileIsRemovedAndReturns() = runBlocking {
         store.upsert(listOf(sample(id = 1, category = ScanCategory.Screenshot)))
         store.upsertBatch(listOf(media(1)))
-        categories.replace(1, MediaType.Image, setOf(MediaCategory.Screenshots))
+        categories.replace(1, MediaType.Image, setOf(MediaCategory.Experimental))
 
         val seen = CopyOnWriteArrayList<List<Long>>()
         val job = launch {
             categories.observePending(
-                category = MediaCategory.Screenshots,
+                category = MediaCategory.Experimental,
                 status = ReviewStatus.Pending,
                 failedOutcome = AnalysisOutcome.Failed,
             ).collect { rows -> seen += rows.map { row -> row.mediaStoreId } }
@@ -183,7 +183,7 @@ class ItemCategoryDaoTest {
 
         store.markRemoved(listOf(MediaKey(MediaType.Image, 1)))
         awaitUntil { seen.last().isEmpty() }
-        assertEquals(setOf(MediaCategory.Screenshots), categories.categoryIds(1, MediaType.Image).toSet())
+        assertEquals(setOf(MediaCategory.Experimental), categories.categoryIds(1, MediaType.Image).toSet())
 
         store.upsertBatch(listOf(media(1)))
         awaitUntil { seen.last() == listOf(1L) }
@@ -233,7 +233,7 @@ class ItemCategoryDaoTest {
                 sample(id = 6, type = MediaType.Image, category = ScanCategory.People),
             ),
         )
-        categories.replace(5, MediaType.Image, setOf(MediaCategory.Screenshots, MediaCategory.Sensitive))
+        categories.replace(5, MediaType.Image, setOf(MediaCategory.Experimental, MediaCategory.Sensitive))
         categories.replace(5, MediaType.Video, setOf(MediaCategory.Videos, MediaCategory.People))
         categories.replace(6, MediaType.Image, setOf(MediaCategory.People))
 
@@ -265,16 +265,16 @@ class ItemCategoryDaoTest {
             ),
         )
         store.upsert(listOf(sample(id = 2, category = ScanCategory.Screenshot)))
-        categories.replace(2, MediaType.Image, setOf(MediaCategory.Screenshots))
+        categories.replace(2, MediaType.Image, setOf(MediaCategory.Experimental))
 
         assertEquals(ScanPhase.AccessRevoked, store.readRun().phase)
         assertEquals("media access was removed", store.readRun().detail)
-        assertEquals(listOf(2L), pendingIds(MediaCategory.Screenshots))
-        assertEquals(setOf("screenshots"), rawCategoryIds(2, MediaType.Image))
+        assertEquals(listOf(2L), pendingIds(MediaCategory.Experimental))
+        assertEquals(setOf("experimental"), rawCategoryIds(2, MediaType.Image))
         val everyId = database.openHelper.readableDatabase.stringSet(
             "SELECT DISTINCT category_id FROM item_category",
         )
-        assertEquals(setOf("screenshots"), everyId)
+        assertEquals(setOf("experimental"), everyId)
     }
 
     @Test
@@ -295,7 +295,7 @@ class ItemCategoryDaoTest {
         categories.replace(
             3,
             MediaType.Image,
-            setOf(MediaCategory.Screenshots, MediaCategory.Sensitive),
+            setOf(MediaCategory.Experimental, MediaCategory.Sensitive),
         )
         database.openHelper.writableDatabase.execSQL(
             "INSERT INTO item_category (media_store_id, media_type, category_id) VALUES (?, ?, ?)",
@@ -311,12 +311,12 @@ class ItemCategoryDaoTest {
         )
 
         assertEquals(
-            setOf(MediaCategory.Screenshots, MediaCategory.Sensitive),
+            setOf(MediaCategory.Experimental, MediaCategory.Sensitive),
             categories.categoryIds(3, MediaType.Image).toSet(),
         )
         assertTrue(categories.categoryIds(9, MediaType.Image).isEmpty())
         assertEquals(
-            setOf("screenshots", "sensitive", "not_a_category"),
+            setOf("experimental", "sensitive", "not_a_category"),
             rawCategoryIds(3, MediaType.Image),
         )
         assertEquals(setOf("not_a_category"), rawCategoryIds(9, MediaType.Image))
@@ -326,7 +326,7 @@ class ItemCategoryDaoTest {
             categories.categoryIds(21, MediaType.Image).toSet(),
         )
 
-        assertEquals(listOf(3L), pendingIds(MediaCategory.Screenshots))
+        assertEquals(listOf(3L), pendingIds(MediaCategory.Experimental))
         assertEquals(listOf(3L), pendingIds(MediaCategory.Sensitive))
         assertEquals(listOf(21L), pendingIds(MediaCategory.Immodest))
         MediaCategory.entries.forEach { category ->
@@ -365,6 +365,41 @@ class ItemCategoryDaoTest {
 
         assertTrue(pendingIds(MediaCategory.Sensitive).isEmpty())
         assertTrue(pendingIds(MediaCategory.People).isEmpty())
+    }
+
+    @Test
+    fun screenshotsAndChatImagesAreHiddenFromListsAndCounts() = runBlocking {
+        assertEquals(MediaCategory.Screenshots.id, HIDDEN_SCREENSHOTS_ID)
+        assertEquals(MediaCategory.ChatImages.id, HIDDEN_CHAT_IMAGES_ID)
+        store.upsert(
+            listOf(
+                sample(id = 1, category = ScanCategory.Screenshot),
+                sample(id = 2, category = ScanCategory.Unflagged),
+                sample(id = 3, category = ScanCategory.People),
+                sample(id = 4, category = ScanCategory.People),
+            ),
+        )
+        categories.replace(1, MediaType.Image, setOf(MediaCategory.Screenshots))
+        categories.replace(2, MediaType.Image, setOf(MediaCategory.ChatImages))
+        categories.replace(3, MediaType.Image, setOf(MediaCategory.Screenshots, MediaCategory.People))
+        categories.replace(4, MediaType.Image, setOf(MediaCategory.ChatImages, MediaCategory.Videos))
+
+        assertTrue(pendingIds(MediaCategory.Screenshots).isEmpty())
+        assertTrue(pendingIds(MediaCategory.ChatImages).isEmpty())
+        assertTrue(store.observePending(MediaCategory.Screenshots).first().isEmpty())
+        assertTrue(store.observePending(MediaCategory.ChatImages).first().isEmpty())
+        // The rows are still stored; only the lists skip them.
+        assertEquals(setOf("screenshots", "people"), rawCategoryIds(3, MediaType.Image))
+
+        // Items that also have another category keep that one.
+        assertEquals(listOf(3L), pendingIds(MediaCategory.People))
+        assertEquals(listOf(4L), pendingIds(MediaCategory.Videos))
+
+        val counts = store.observePendingMediaCategoryCounts().first()
+        assertEquals(0, counts.getValue(MediaCategory.Screenshots))
+        assertEquals(0, counts.getValue(MediaCategory.ChatImages))
+        assertEquals(1, counts.getValue(MediaCategory.People))
+        assertEquals(1, counts.getValue(MediaCategory.Videos))
     }
 
     private suspend fun pendingIds(category: MediaCategory): List<Long> {

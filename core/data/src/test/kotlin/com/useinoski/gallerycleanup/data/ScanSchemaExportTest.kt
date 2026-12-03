@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,5 +134,23 @@ class ScanSchemaExportTest {
             "the database must not store a binary copy of the media",
             text.contains("\"affinity\": \"BLOB\""),
         )
+    }
+
+    @Test
+    fun versionFiveHasTheSameTablesAsVersionFour() {
+        fun text(version: Int) = File("schemas").walkTopDown()
+            .filter { file -> file.isFile && file.name == "$version.json" }
+            .singleOrNull()
+            ?.readText()
+            ?: error("Room schema export for version $version is missing under core/data/schemas.")
+        val five = text(5)
+        assertTrue(five.contains("\"version\": 5"))
+        assertTrue(five.contains("\"tableName\": \"item_category\""))
+        assertTrue(five.contains("\"name\": \"index_item_category_category_id\""))
+        // Same shape: only the version and identity hash differ.
+        fun shape(t: String) = t.lines()
+            .filterNot { it.contains("\"version\"") || it.contains("identityHash") || it.contains("\"setupQueries\"") }
+            .filterNot { it.contains("INSERT OR REPLACE INTO room_master_table") }
+        assertEquals(shape(text(4)), shape(five))
     }
 }

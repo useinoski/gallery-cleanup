@@ -82,7 +82,8 @@ class HomePendingCountsTest {
             ScanCategory.Immodest to listOf(1L),
             ScanCategory.AlcoholGambling to listOf(3L),
             ScanCategory.People to listOf(6L, 5L),
-            ScanCategory.Screenshot to listOf(4L),
+            // Screenshots are hidden from pending lists and counts.
+            ScanCategory.Screenshot to emptyList<Long>(),
             ScanCategory.Video to listOf(5L),
         )
         assertEquals(expectedIds.keys, homeMediaCategories.keys)
