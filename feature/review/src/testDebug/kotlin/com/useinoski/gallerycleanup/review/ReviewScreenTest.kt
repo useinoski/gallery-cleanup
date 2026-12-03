@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
 import org.junit.Assert.assertEquals
@@ -64,7 +65,7 @@ class ReviewScreenTest {
     @Test
     fun sensitiveItemsAreBlurredAndPlainItemsAreNot() {
         show(
-            category = ScanCategory.Screenshot,
+            category = MediaCategory.Screenshots,
             items = listOf(
                 item(id = 1, uri = "content://sensitive", sensitive = true),
                 item(id = 2, uri = "content://plain", sensitive = false),
@@ -79,7 +80,7 @@ class ReviewScreenTest {
     @Test
     fun sensitiveItemsOnApi30UseTheObscuredFallback() {
         show(
-            category = ScanCategory.Sensitive,
+            category = MediaCategory.Sensitive,
             items = listOf(
                 item(id = 1, uri = "content://sensitive", sensitive = true),
                 item(id = 2, uri = "content://plain", sensitive = false),
@@ -93,7 +94,7 @@ class ReviewScreenTest {
     @Test
     fun aPlainItemWithNoThumbnailShowsTheBrokenImageIcon() {
         show(
-            category = ScanCategory.Screenshot,
+            category = MediaCategory.Screenshots,
             items = listOf(
                 item(id = 3, uri = "content://plain-missing", sensitive = false),
                 item(id = 4, uri = "content://sensitive-missing", sensitive = true),
@@ -116,7 +117,7 @@ class ReviewScreenTest {
     @Test
     fun aSensitiveItemWithNoThumbnailStaysAPlaceholder() {
         show(
-            category = ScanCategory.Sensitive,
+            category = MediaCategory.Sensitive,
             items = listOf(item(id = 4, uri = "content://missing", sensitive = true)),
             sdkInt = 34,
             loader = ThumbnailLoader { _, _ -> null },
@@ -133,7 +134,7 @@ class ReviewScreenTest {
             if (shown.value) {
                 MaterialTheme {
                     ReviewScreen(
-                        category = ScanCategory.Sensitive.toReviewCategory(),
+                        category = MediaCategory.Sensitive.toReviewCategory(),
                         state = ReviewUiState.Items(listOf(sensitive)),
                         onBack = {},
                         thumbnails = ThumbnailLoader { _, _ -> bitmap },
@@ -159,7 +160,7 @@ class ReviewScreenTest {
         compose.setContent {
             dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             ReviewRoute(
-                category = ScanCategory.Screenshot,
+                category = MediaCategory.Screenshots,
                 onBack = { backed = true },
             )
         }
@@ -174,7 +175,7 @@ class ReviewScreenTest {
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(
-                    category = ScanCategory.People.toReviewCategory(),
+                    category = MediaCategory.People.toReviewCategory(),
                     state = ReviewUiState.Empty,
                     onBack = { left = true },
                     thumbnails = ThumbnailLoader { _, _ -> bitmap },
@@ -193,7 +194,7 @@ class ReviewScreenTest {
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(
-                    category = ScanCategory.Sensitive.toReviewCategory(),
+                    category = MediaCategory.Sensitive.toReviewCategory(),
                     state = ReviewUiState.Loading,
                     onBack = {},
                     thumbnails = ThumbnailLoader { _, _ -> bitmap },
@@ -208,17 +209,18 @@ class ReviewScreenTest {
     @Test
     fun immodestAndSensitiveStayBlurredPlainAndSelected() {
         val cases = listOf(
-            CellBlur(ScanCategory.Sensitive, selected = false, ThumbnailPrivacy.Blurred),
-            CellBlur(ScanCategory.Sensitive, selected = true, ThumbnailPrivacy.Blurred),
-            CellBlur(ScanCategory.Immodest, selected = false, ThumbnailPrivacy.Blurred),
-            CellBlur(ScanCategory.Immodest, selected = true, ThumbnailPrivacy.Blurred),
-            CellBlur(ScanCategory.Screenshot, selected = false, ThumbnailPrivacy.Clear),
-            CellBlur(ScanCategory.Screenshot, selected = true, ThumbnailPrivacy.Clear),
-        )
+            MediaCategory.Sensitive to ThumbnailPrivacy.Blurred,
+            MediaCategory.Immodest to ThumbnailPrivacy.Blurred,
+            MediaCategory.Screenshots to ThumbnailPrivacy.Clear,
+            MediaCategory.People to ThumbnailPrivacy.Clear,
+            MediaCategory.Videos to ThumbnailPrivacy.Clear,
+        ).flatMap { (category, expected) ->
+            listOf(CellBlur(category, false, expected), CellBlur(category, true, expected))
+        }
         val shown = mutableStateOf(cases.first())
         compose.setContent {
             val case = shown.value
-            val state = listOf(scanned(case.category)).toReviewUiState(case.category)
+            val state = listOf(scanned()).toReviewUiState(case.category.toReviewCategory())
             val cell = (state as ReviewUiState.Items).items.single()
             MaterialTheme {
                 ReviewScreen(
@@ -234,9 +236,9 @@ class ReviewScreenTest {
         cases.forEach { case ->
             shown.value = case
             compose.waitForIdle()
-            val cell = listOf(scanned(case.category)).toReviewUiState(case.category)
+            val cell = listOf(scanned()).toReviewUiState(case.category.toReviewCategory())
             val item = (cell as ReviewUiState.Items).items.single()
-            assertEquals(case.category.isBlurred(), item.sensitive)
+            assertEquals(case.category.sensitive, item.sensitive)
             compose.onNodeWithTag(item.testTag).assert(privacy(case.expected))
             if (case.selected) {
                 compose.onNodeWithTag(item.checkTag, useUnmergedTree = true).assertIsDisplayed()
@@ -253,7 +255,7 @@ class ReviewScreenTest {
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(
-                    category = ScanCategory.Sensitive.toReviewCategory(),
+                    category = MediaCategory.Sensitive.toReviewCategory(),
                     state = ReviewUiState.Items(listOf(sensitive)),
                     onBack = {},
                     thumbnails = ThumbnailLoader { _, _ -> bitmap },
@@ -297,7 +299,7 @@ class ReviewScreenTest {
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(
-                    category = ScanCategory.Screenshot.toReviewCategory(),
+                    category = MediaCategory.Screenshots.toReviewCategory(),
                     state = ReviewUiState.Empty,
                     onBack = {},
                     thumbnails = ThumbnailLoader { _, _ -> bitmap },
@@ -350,18 +352,18 @@ class ReviewScreenTest {
         assertTrue(obscured.height >= source.height)
     }
 
-    private fun scanned(category: ScanCategory) = ScanResult(
+    private fun scanned() = ScanResult(
         mediaStoreId = 1,
         contentUri = "content://media/external/images/media/1",
         mediaType = MediaType.Image,
-        category = category,
+        category = ScanCategory.Unflagged,
         confidence = 0.9f,
         modelVersion = "test",
         scannedAtEpochMillis = 1,
     )
 
     private fun show(
-        category: ScanCategory,
+        category: MediaCategory,
         items: List<ReviewItem>,
         sdkInt: Int,
         loader: ThumbnailLoader = ThumbnailLoader { _, _ -> bitmap },
@@ -390,7 +392,7 @@ class ReviewScreenTest {
 }
 
 private data class CellBlur(
-    val category: ScanCategory,
+    val category: MediaCategory,
     val selected: Boolean,
     val expected: ThumbnailPrivacy,
 )

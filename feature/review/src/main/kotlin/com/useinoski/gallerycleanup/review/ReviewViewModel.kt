@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.model.MediaKey
 import kotlinx.coroutines.CancellationException
@@ -82,7 +81,7 @@ internal sealed interface ReviewNotice {
  * [keepSelected] writes [ReviewDecisions.markKept] and does not delete.
  */
 internal class ReviewViewModel(
-    private val category: ScanCategory,
+    private val category: ReviewCategory,
     pending: Flow<List<ScanResult>>,
     private val decisions: ReviewDecisions,
     private val savedState: SavedStateHandle = SavedStateHandle(),
@@ -247,7 +246,7 @@ internal fun visibleSelection(state: ReviewUiState, stored: Set<String>): Set<St
 }
 
 internal fun reviewViewModelFactory(
-    category: ScanCategory,
+    category: ReviewCategory,
     pending: Flow<List<ScanResult>>,
     decisions: ReviewDecisions,
 ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {

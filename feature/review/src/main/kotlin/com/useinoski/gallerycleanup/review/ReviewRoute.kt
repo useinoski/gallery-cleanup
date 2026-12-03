@@ -15,18 +15,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.useinoski.gallerycleanup.data.RoomScanResultStore
 import com.useinoski.gallerycleanup.data.ScanCategory
+import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.data.roomScanResultStore
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
+import kotlinx.coroutines.flow.Flow
 
 /**
- * Pending items in [category], newest scan first.
+ * Pending items in [category], newest scan first. The real entry point.
  *
- * This is the only public entry to the review screen. The grid, the
- * ViewModel, and the thumbnail loader stay inside this module. Keep writes
- * [RoomScanResultStore.markKept]. Nothing here trashes a row or deletes a file.
+ * Membership is a row in `item_category` ([RoomScanResultStore.observePending]
+ * with a [MediaCategory]). An empty list means "not in any list", never
+ * "clean": the scanner has to write those rows (see the module README).
  *
- * [category] stays [ScanCategory]. [ScanCategory.toReviewCategory] is the one
- * mapping to a title and the blur decision. MediaCategory is a later switch.
+ * The grid, the ViewModel, and the thumbnail loader stay inside this module.
+ * Keep writes [RoomScanResultStore.markKept]. Nothing here trashes a row or
+ * deletes a file.
  *
  * [onBack] is the caller's job. The first back while something is selected
  * clears that selection. The next back calls [onBack].
@@ -36,20 +40,82 @@ import com.useinoski.gallerycleanup.model.MediaKey
  */
 @Composable
 fun ReviewRoute(
-    category: ScanCategory,
+    category: MediaCategory,
     onBack: () -> Unit,
 ) {
-    SecureReviewWindow()
     val appContext = LocalContext.current.applicationContext
-    val reviewCategory = remember(category) { category.toReviewCategory() }
     val store = remember(appContext) { roomScanResultStore(appContext) }
     // observePending is cold. remember keeps one flow for this category so
     // recomposition does not start a second query. The ViewModel collects it.
     val pending = remember(store, category) { store.observePending(category) }
+    ReviewRouteBody(category.toReviewCategory(), pending, store, onBack)
+}
+
+/**
+ * Adapter for callers that still hold a [ScanCategory] (today `:app`).
+ * Move `:app` to the [MediaCategory] overload, then delete this one.
+ *
+ * Categories with a [MediaCategory] twin ([toMediaCategoryOrNull]) call the
+ * overload above. Audio (the scanner writes no `item_category` rows for it)
+ * and Unflagged keep the old query on the scan bucket, unblurred. As above,
+ * an empty list is "not in any list", not "clean".
+ *
+ * Kotlin lets two functions share a name when the parameter types differ,
+ * the same as Java overloading.
+ */
+@Composable
+fun ReviewRoute(
+    category: ScanCategory,
+    onBack: () -> Unit,
+) {
+    val media = category.toMediaCategoryOrNull()
+    if (media != null) {
+        ReviewRoute(category = media, onBack = onBack)
+        return
+    }
+    val appContext = LocalContext.current.applicationContext
+    val store = remember(appContext) { roomScanResultStore(appContext) }
+    val pending = remember(store, category) { store.observePending(category) }
+    val reviewCategory = remember(category) { category.legacyReviewCategory() }
+    ReviewRouteBody(reviewCategory, pending, store, onBack)
+}
+
+/**
+ * ScanCategory to its MediaCategory twin. Null means no twin: Audio (it
+ * would be Music or OtherAudio, which the scan row cannot tell apart) and
+ * Unflagged (no category at all).
+ */
+internal fun ScanCategory.toMediaCategoryOrNull(): MediaCategory? = when (this) {
+    ScanCategory.Sensitive -> MediaCategory.Sensitive
+    ScanCategory.Immodest -> MediaCategory.Immodest
+    ScanCategory.Screenshot -> MediaCategory.Screenshots
+    ScanCategory.People -> MediaCategory.People
+    ScanCategory.Video -> MediaCategory.Videos
+    ScanCategory.AlcoholGambling -> MediaCategory.Experimental
+    ScanCategory.Audio -> null
+    ScanCategory.Unflagged -> null
+}
+
+// Only the two categories with no twin reach here. Neither is blurred.
+private fun ScanCategory.legacyReviewCategory(): ReviewCategory = when (this) {
+    ScanCategory.Unflagged -> ReviewCategory("unflagged", R.string.review_category_unflagged, sensitive = false)
+    else -> ReviewCategory("audio", R.string.review_category_audio, sensitive = false)
+}
+
+/** The screen both overloads share, so nothing is written twice. */
+@Composable
+private fun ReviewRouteBody(
+    reviewCategory: ReviewCategory,
+    pending: Flow<List<ScanResult>>,
+    store: RoomScanResultStore,
+    onBack: () -> Unit,
+) {
+    SecureReviewWindow()
+    val appContext = LocalContext.current.applicationContext
     val decisions = remember(store) { StoreReviewDecisions(store) }
     val viewModel: ReviewViewModel = viewModel(
-        key = "review-${category.name}",
-        factory = reviewViewModelFactory(category, pending, decisions),
+        key = "review-${reviewCategory.key}",
+        factory = reviewViewModelFactory(reviewCategory, pending, decisions),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val storedSelection by viewModel.selection.collectAsStateWithLifecycle()

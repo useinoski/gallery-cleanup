@@ -98,7 +98,7 @@ internal val ThumbnailPrivacyKey = SemanticsPropertyKey<ThumbnailPrivacy>("Thumb
 internal var SemanticsPropertyReceiver.thumbnailPrivacy by ThumbnailPrivacyKey
 
 /**
- * How one cell is drawn. [sensitive] is [ScanCategory.isBlurred].
+ * How one cell is drawn. [sensitive] is [ReviewCategory.sensitive].
  *
  * A plain cell and a selected cell use this same function. Selection does
  * not clear the blur: [selected] wins over [revealed], so a thumbnail the
