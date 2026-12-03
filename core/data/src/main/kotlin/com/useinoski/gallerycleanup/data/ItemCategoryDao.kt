@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.Flow
  *
  * [categoryIds] reads the stored ids and drops any string
  * [MediaCategoryConverter.fromId] does not know. The row stays in the table.
- * `immodest` is one of those strings until PR #19 adds the enum constant.
  */
 @Dao
 @TypeConverters(MediaCategoryConverter::class)

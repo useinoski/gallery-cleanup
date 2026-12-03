@@ -130,9 +130,8 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
  * Backfill reads the single `scan_results.category` value:
  *
  * - `Sensitive` → `sensitive`
- * - `Immodest` → `immodest` ([IMMODEST_CATEGORY_ID]). PR #19 adds
- *   `MediaCategory.Immodest` with that id. This module does not declare the
- *   constant, so a read skips the row until that enum exists.
+ * - `Immodest` → `immodest` ([IMMODEST_CATEGORY_ID], the same string as
+ *   [MediaCategory.Immodest.id]). Only `Sensitive` becomes `sensitive`.
  * - `Screenshot` → `screenshots`
  * - `People` → `people`
  * - `Video` → `videos`
@@ -172,9 +171,8 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
 }
 
 /**
- * Id string for immodest photos. PR #19 adds `MediaCategory.Immodest` with
- * this id. The constant is not in `:core:model` on this branch, so the
- * migration writes the literal. `Sensitive` is the only row that becomes
+ * Literal id for immodest photos. It matches [MediaCategory.Immodest.id].
+ * The migration writes this string. `Sensitive` is the only row that becomes
  * `sensitive`.
  */
 internal const val IMMODEST_CATEGORY_ID: String = "immodest"

@@ -280,9 +280,9 @@ class ItemCategoryDaoTest {
     @Test
     fun unknownCategoryIdIsSkippedAndDoesNotCrash() = runBlocking {
         val converter = MediaCategoryConverter()
-        assertNull(converter.fromId("not-a-real-category"))
+        assertNull(converter.fromId("not_a_category"))
         assertNull(converter.fromId("Sensitive"))
-        assertNull(converter.fromId(IMMODEST_CATEGORY_ID))
+        assertEquals(MediaCategory.Immodest, converter.fromId("immodest"))
         assertEquals(MediaCategory.Sensitive, converter.fromId("sensitive"))
 
         store.upsert(
@@ -299,11 +299,11 @@ class ItemCategoryDaoTest {
         )
         database.openHelper.writableDatabase.execSQL(
             "INSERT INTO item_category (media_store_id, media_type, category_id) VALUES (?, ?, ?)",
-            arrayOf<Any>(3L, MediaType.Image.name, "not-a-real-category"),
+            arrayOf<Any>(3L, MediaType.Image.name, "not_a_category"),
         )
         database.openHelper.writableDatabase.execSQL(
             "INSERT INTO item_category (media_store_id, media_type, category_id) VALUES (?, ?, ?)",
-            arrayOf<Any>(9L, MediaType.Image.name, "not-a-real-category"),
+            arrayOf<Any>(9L, MediaType.Image.name, "not_a_category"),
         )
         database.openHelper.writableDatabase.execSQL(
             "INSERT INTO item_category (media_store_id, media_type, category_id) VALUES (?, ?, ?)",
@@ -316,19 +316,25 @@ class ItemCategoryDaoTest {
         )
         assertTrue(categories.categoryIds(9, MediaType.Image).isEmpty())
         assertEquals(
-            setOf("screenshots", "sensitive", "not-a-real-category"),
+            setOf("screenshots", "sensitive", "not_a_category"),
             rawCategoryIds(3, MediaType.Image),
         )
-        assertEquals(setOf("not-a-real-category"), rawCategoryIds(9, MediaType.Image))
+        assertEquals(setOf("not_a_category"), rawCategoryIds(9, MediaType.Image))
         assertEquals(setOf(IMMODEST_CATEGORY_ID), rawCategoryIds(21, MediaType.Image))
-        assertTrue(categories.categoryIds(21, MediaType.Image).isEmpty())
+        assertEquals(
+            setOf(MediaCategory.Immodest),
+            categories.categoryIds(21, MediaType.Image).toSet(),
+        )
 
         assertEquals(listOf(3L), pendingIds(MediaCategory.Screenshots))
         assertEquals(listOf(3L), pendingIds(MediaCategory.Sensitive))
+        assertEquals(listOf(21L), pendingIds(MediaCategory.Immodest))
         MediaCategory.entries.forEach { category ->
             val shown = pendingIds(category)
             assertTrue(9L !in shown)
-            assertTrue(21L !in shown)
+            if (category != MediaCategory.Immodest) {
+                assertTrue(21L !in shown)
+            }
         }
         val onlyUnknown = database.scanResultDao().find(9, MediaType.Image)
         assertEquals(ScanCategory.People, onlyUnknown!!.category)

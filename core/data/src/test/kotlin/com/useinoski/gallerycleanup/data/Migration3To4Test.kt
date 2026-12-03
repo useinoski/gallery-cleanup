@@ -1,10 +1,16 @@
 package com.useinoski.gallerycleanup.data
 
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.model.MediaType
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +41,10 @@ class Migration3To4Test {
         assertEquals(ScanCategory.entries.map { it.name }.toSet(), ROWS.map { it.scanCategory }.toSet())
         assertTrue(MediaCategory.Experimental.experimental)
         assertTrue(MediaCategory.Sensitive.sensitive)
+        assertTrue(MediaCategory.Immodest.sensitive)
+        assertFalse(MediaCategory.Immodest.experimental)
+        assertEquals(IMMODEST_CATEGORY_ID, MediaCategory.Immodest.id)
+        assertEquals(MediaCategory.Immodest, MediaCategory.fromId("immodest"))
         assertNull(MediaCategory.fromId("Experimental"))
         assertNull(MediaCategory.fromId("Sensitive"))
 
@@ -69,10 +79,11 @@ class Migration3To4Test {
                 setOf("sensitive", "immodest", "screenshots", "people", "videos", "experimental"),
                 writtenIds,
             )
-            // Raw ids. MediaCategory.Immodest arrives in PR #19, so this test
-            // reads the stored string rather than the enum.
+            // Raw ids, then the enum read below. A Kept Immodest row is id 2.
+            // A Pending Immodest row is id 13.
             assertEquals(setOf("sensitive"), db.categoryIds(1, "Image"))
             assertEquals(setOf("immodest"), db.categoryIds(2, "Image"))
+            assertEquals(setOf("immodest"), db.categoryIds(13, "Image"))
             assertEquals(setOf("sensitive"), db.categoryIds(9, "Image"))
             assertEquals("Immodest", db.reviewRow(2, "Image").category)
             assertEquals("Sensitive", db.reviewRow(1, "Image").category)
@@ -88,6 +99,30 @@ class Migration3To4Test {
                 db.stringQuery("SELECT detail FROM scan_run"),
             )
             assertEquals(0, db.intQuery("SELECT COUNT(*) FROM item_category WHERE media_type = 'Audio'"))
+        }
+
+        val room = Room.databaseBuilder(
+            ApplicationProvider.getApplicationContext(),
+            GalleryDatabase::class.java,
+            DB_NAME,
+        ).allowMainThreadQueries().build()
+        try {
+            runBlocking {
+                val dao = room.itemCategoryDao()
+                assertEquals(listOf(MediaCategory.Immodest), dao.categoryIds(2, MediaType.Image))
+                assertEquals(listOf(MediaCategory.Sensitive), dao.categoryIds(1, MediaType.Image))
+                assertEquals(listOf(MediaCategory.Immodest), dao.categoryIds(13, MediaType.Image))
+                val store = RoomScanResultStore(room)
+                val immodest = store.observePending(MediaCategory.Immodest).first()
+                assertEquals(listOf(13L), immodest.map { it.mediaStoreId })
+                assertEquals(MediaCategory.Immodest.id, IMMODEST_CATEGORY_ID)
+                val sensitive = store.observePending(MediaCategory.Sensitive).first().map { it.mediaStoreId }
+                assertTrue(13L !in sensitive)
+                assertTrue(2L !in sensitive)
+                assertEquals(listOf(1L), sensitive)
+            }
+        } finally {
+            room.close()
         }
     }
 
@@ -204,6 +239,7 @@ class Migration3To4Test {
             V3Row(10, "Image", "Screenshot", "Kept", "Scored", 2, "screenshots", modelVersion = "screenshot-rules-1"),
             V3Row(11, "Audio", "Audio", "Trashed", "Failed", 6, null, confidence = 0.0, modelVersion = "none"),
             V3Row(12, "Video", "People", "Pending", "Scored", 1, "people", modelVersion = "mlkit-face-count|face-v1"),
+            V3Row(13, "Image", "Immodest", "Pending", "Scored", 0, "immodest", confidence = 0.3, modelVersion = "nsfw-1"),
         )
     }
 }

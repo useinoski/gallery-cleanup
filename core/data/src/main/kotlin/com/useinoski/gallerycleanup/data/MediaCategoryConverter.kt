@@ -11,10 +11,10 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  * so the name does not read back. The ordinal is not stored either.
  *
  * [fromId] returns null for an id this build does not know. That is a
- * downgrade, or an id renamed in a newer build, or `immodest` until PR #19
- * adds `MediaCategory.Immodest`. Callers drop the null. The row stays in the
- * table. A read does not throw, and it does not file the row under a nearby
- * category.
+ * downgrade, or an id renamed in a newer build. Callers drop the null.
+ * The row stays in the table. A read does not throw, and it does not file
+ * the row under a nearby category. `immodest` is a known id:
+ * [MediaCategory.Immodest].
  *
  * The experimental flag is not a column. [MediaCategory.Experimental] has
  * `experimental` set. Readers use the enum after [fromId].
