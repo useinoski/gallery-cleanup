@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.scan
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.detection.DetectionResult
+import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.media.category.standardCategoryRules
 import com.useinoski.gallerycleanup.model.MediaCategory
@@ -64,12 +65,45 @@ class DetectionBatchCategoriesTest {
             dateAdded = Instant.parse("2025-11-26T12:00:00Z").epochSecond,
         )
         val key = MediaKey(item.type, item.id)
-        val expected = setOf(MediaCategory.People, MediaCategory.Screenshots, MediaCategory.OldItems)
+        val expected = setOf(MediaCategory.People, MediaCategory.OldItems)
 
         observer { signals(faces = 2f) }.onBatch(listOf(item))
 
         assertEquals(key to expected, analysis.categoryReplacements.single())
         assertEquals(expected, analysis.categoriesByKey[key])
+    }
+
+    @Test
+    fun plainScreenshotIsUnflagged() = runTest {
+        val screenshot = recentItem(1).copy(path = "Pictures/Screenshots/Screenshot_1.png")
+        assertUnflagged(screenshot, signals())
+    }
+
+    @Test
+    fun plainChatImageIsUnflagged() = runTest {
+        val chatImage = recentItem(1).copy(path = "WhatsApp/Media/WhatsApp Images/IMG_1.jpg")
+        assertUnflagged(chatImage, signals())
+    }
+
+    @Test
+    fun nsfwScreenshotAndChatImageLandOnlyInSensitive() = runTest {
+        val items = listOf(
+            recentItem(1).copy(path = "Pictures/Screenshots/Screenshot_1.png"),
+            recentItem(2).copy(path = "WhatsApp/Media/WhatsApp Images/IMG_2.jpg"),
+        )
+
+        observer { signals(nsfw = 0.85f) }.onBatch(items)
+
+        assertEquals(
+            items.associate { item -> MediaKey(item.type, item.id) to setOf(MediaCategory.Sensitive) },
+            analysis.categoriesByKey,
+        )
+        assertEquals(List(items.size) { ScanCategory.Sensitive }, analysis.upserted.map { it.category })
+    }
+
+    @Test
+    fun memeLabelAloneIsUnflagged() = runTest {
+        assertUnflagged(recentItem(1), signals(meme = 0.99f))
     }
 
     @Test
@@ -194,6 +228,16 @@ class DetectionBatchCategoriesTest {
         )
     }
 
+    private suspend fun assertUnflagged(item: MediaItem, signals: ImageSignals) {
+        observer { signals }.onBatch(listOf(item))
+
+        val row = analysis.upserted.single()
+        assertEquals(MediaKey(item.type, item.id), row.key)
+        assertEquals(ScanCategory.Unflagged, row.category)
+        assertEquals(FlagPolicy.NONE, row.modelVersion)
+        assertEquals(row.key to emptySet<MediaCategory>(), analysis.categoryReplacements.single())
+    }
+
     private fun observer(
         records: AnalysisRecords = analysis,
         classify: suspend (MediaItem) -> ImageSignals,
@@ -207,7 +251,7 @@ class DetectionBatchCategoriesTest {
     private fun recentItem(id: Long, type: MediaType = MediaType.Image): MediaItem =
         testItem(id, type).copy(dateAdded = clock.instant().epochSecond)
 
-    private fun signals(nsfw: Float = 0.20f, faces: Float = 0f): ImageSignals =
+    private fun signals(nsfw: Float = 0.20f, faces: Float = 0f, meme: Float = 0f): ImageSignals =
         peopleSignals(faces).copy(
             nsfw = DetectionResult(
                 scores = mapOf(MarqoNsfwDetector.LABEL_NSFW to nsfw),
@@ -215,7 +259,7 @@ class DetectionBatchCategoriesTest {
                 modelVersion = "marqo-v1",
             ),
             labels = DetectionResult(
-                scores = emptyMap(),
+                scores = mapOf(LabelCategories.MEME to meme),
                 detectorId = "mlkit-image-labels-v1",
                 modelVersion = "labels-v1",
             ),

@@ -45,7 +45,6 @@ internal class OnDeviceImageClassifier(
     private val labels = ImageLabelCategoryDetector(
         appContext,
         maxLongSidePx = maxLongSidePx,
-        includeMemeHint = true,
     )
 
     suspend fun classify(item: MediaItem): ImageSignals {
@@ -57,7 +56,6 @@ internal class OnDeviceImageClassifier(
                 nsfw = runDetector("nsfw", item, bitmap) { nsfw.classify(bitmap) },
                 faces = runDetector("faces", item, bitmap) { faces.classify(bitmap) },
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },
-                screenshotPath = isScreenshotFolder(item.path),
             )
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()

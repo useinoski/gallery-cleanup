@@ -90,12 +90,13 @@ object LabelCategories {
 internal object LabelScanVersion {
     const val ID = "mlkit-image-labels-v1"
     const val ARTIFACT = "17.0.9"
+    const val PIPELINE_VERSION = 2
     const val DEFAULT_MAX_LONG_SIDE_PX = 640
     const val DEFAULT_CONFIDENCE_FLOOR = 0f
 
     fun of(maxLongSidePx: Int, confidenceFloor: Float, includeMemeHint: Boolean): String {
         val meme = if (includeMemeHint) "1" else "0"
-        return "mlkit-image-labeling-$ARTIFACT-bundled-categories-v1" +
+        return "mlkit-image-labeling-$ARTIFACT-bundled-categories-v$PIPELINE_VERSION" +
             "-long$maxLongSidePx-floor${confidenceFloor.toVersionToken()}-meme$meme"
     }
 }

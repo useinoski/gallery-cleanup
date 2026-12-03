@@ -141,12 +141,12 @@ class DetectionBatchObserverTest {
         var calls = 0
         val observer = observer {
             calls += 1
-            screenshotSignals()
+            ImageSignals()
         }
         observer.onBatch(listOf(image, image))
         assertEquals(1, calls)
-        val row = pending(ScanCategory.Screenshot).single { it.mediaStoreId == image.id }
-        assertEquals(FlagPolicy.SCREENSHOT_PATH_RULE, row.modelVersion)
+        val row = pending(ScanCategory.Unflagged).single { it.mediaStoreId == image.id }
+        assertEquals(FlagPolicy.NONE, row.modelVersion)
     }
 
     @Test
@@ -267,6 +267,4 @@ class DetectionBatchObserverTest {
             modelVersion = "marqo-v1",
         ),
     )
-
-    private fun screenshotSignals() = ImageSignals(screenshotPath = true)
 }

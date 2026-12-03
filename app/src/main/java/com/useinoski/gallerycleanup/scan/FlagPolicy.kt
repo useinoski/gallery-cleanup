@@ -12,15 +12,11 @@ import kotlin.math.max
 /**
  * Scores from one photo, already computed. A null detector means that
  * detector threw or was not run. The others still count.
- *
- * [screenshotPath] is the folder rule, not a model. ML Kit's meme hint is
- * [labels] under [LabelCategories.MEME].
  */
 internal data class ImageSignals(
     val nsfw: DetectionResult? = null,
     val faces: DetectionResult? = null,
     val labels: DetectionResult? = null,
-    val screenshotPath: Boolean = false,
 )
 
 /**
@@ -40,10 +36,8 @@ internal data class FlagDecision(
 /**
  * Picks one [ScanCategory] for a photo.
  *
- * Order is the one documented on [ScanCategory]: Sensitive, Immodest,
- * AlcoholGambling, People, Screenshot, then Unflagged. Video and Audio are
- * not decided here. Those files never become a bitmap. The observer files
- * them with [VIDEO_RULE] and [AUDIO_RULE].
+ * Priority is Sensitive, Immodest, AlcoholGambling, People, then Unflagged.
+ * The observer handles videos and audio with [VIDEO_RULE] and [AUDIO_RULE].
  *
  * Thresholds are a first pass so a phone can flag something before anyone
  * tunes them on a private set. [DetectionScoring] compares the stored score
@@ -54,9 +48,8 @@ internal data class FlagDecision(
  * it is NSFW as SFW). Alcohol or Casino at or above [LABEL_THRESHOLD] is
  * AlcoholGambling. Money is ignored ([MONEY_WEIGHT] is 0) so a receipt is not
  * gambling. A face count at or above 1 is People, which is the manual-review
- * route the face detector describes. A meme label, then a `Screenshots`
- * folder, is Screenshot. People wins over Screenshot, so a photo of a person
- * is not filed as a screenshot.
+ * route the face detector describes. Screenshot and chat-image paths and
+ * meme scores have no effect on the review decision.
  */
 internal object FlagPolicy {
     const val SENSITIVE_NSFW = 0.85f
@@ -67,7 +60,6 @@ internal object FlagPolicy {
 
     const val VIDEO_RULE = "video-manual-review|v1"
     const val AUDIO_RULE = "audio-manual-review|v1"
-    const val SCREENSHOT_PATH_RULE = "screenshot-path|v1"
     const val NONE = "none"
 
     fun decide(signals: ImageSignals): FlagDecision {
@@ -100,13 +92,6 @@ internal object FlagPolicy {
                 return FlagDecision(ScanCategory.People, count, DetectionScoring.reviewIdentity(faces))
             }
         }
-        if (labels != null && DetectionScoring.categoryExceeds(labels, LabelCategories.MEME, LABEL_THRESHOLD)) {
-            val score = labels.scores[LabelCategories.MEME] ?: 0f
-            return FlagDecision(ScanCategory.Screenshot, score, DetectionScoring.reviewIdentity(labels))
-        }
-        if (signals.screenshotPath) {
-            return FlagDecision(ScanCategory.Screenshot, 1f, SCREENSHOT_PATH_RULE)
-        }
         return FlagDecision(ScanCategory.Unflagged, 0f, NONE)
     }
 
@@ -123,28 +108,13 @@ internal object FlagPolicy {
             val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
             val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
             if (matchesAlcoholOrGambling(alcohol, gambling)) add(MediaCategory.Experimental)
-            if (DetectionScoring.categoryExceeds(labels, LabelCategories.MEME, LABEL_THRESHOLD)) {
-                add(MediaCategory.Screenshots)
-            }
         }
 
         val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
         if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
-        if (signals.screenshotPath) add(MediaCategory.Screenshots)
     }
 
     private fun matchesAlcoholOrGambling(alcohol: Float, gambling: Float): Boolean =
         DetectionScoring.exceeds(alcohol, LABEL_THRESHOLD) ||
             DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)
-}
-
-/**
- * True when a path segment is the Screenshots folder MediaStore reports.
- * The file name `Screenshot_1.png` inside `DCIM/Camera` is not a match.
- */
-internal fun isScreenshotFolder(path: String?): Boolean {
-    if (path.isNullOrBlank()) return false
-    return path.split('/', '\\').any { segment ->
-        segment.equals("Screenshots", ignoreCase = true)
-    }
 }

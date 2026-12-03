@@ -4,10 +4,12 @@ import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.data.roomScanResultStore
 import com.useinoski.gallerycleanup.detection.DetectionResult
+import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.media.category.standardCategoryRules
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
+import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
 import java.time.Clock
 import java.time.Instant
@@ -73,6 +75,37 @@ class RoomItemCategoryScanTest {
         scan(nsfw = 0.10f)
         assertEquals(emptySet<MediaCategory>(), listsHolding())
         assertEquals(emptyList<Long>(), ids(MediaCategory.Sensitive))
+    }
+
+    @Test
+    fun rescanPickerSelectsPreviousLabelPipelineVersions() = runBlocking {
+        val currentVersions = ImageLabelCategoryDetector(RuntimeEnvironment.getApplication()).use {
+            pipelineModelVersions(listOf(it))
+        }
+        val labelVersionPrefix = "mlkit-image-labels-v1|mlkit-image-labeling-17.0.9-bundled-categories"
+        val rows = listOf(
+            ScanCategory.Screenshot to "$labelVersionPrefix-v1-long640-floor0-meme1",
+            ScanCategory.AlcoholGambling to "$labelVersionPrefix-v1-long640-floor0-meme0",
+            ScanCategory.AlcoholGambling to "$labelVersionPrefix-v2-long640-floor0-meme0",
+        ).mapIndexed { index, (category, version) ->
+            val image = testItem(index + 1L)
+            ScanResult(
+                mediaStoreId = image.id,
+                contentUri = image.uri,
+                mediaType = image.type,
+                category = category,
+                confidence = 0.9f,
+                modelVersion = version,
+                scannedAtEpochMillis = 1L,
+            )
+        }
+        store.upsert(rows)
+        val seededKeys = rows.map { it.key }.toSet()
+
+        assertEquals(
+            setOf(MediaKey(MediaType.Image, 1), MediaKey(MediaType.Image, 2)),
+            RoomAnalysisRecords(store).keysNeedingRescan(currentVersions).intersect(seededKeys),
+        )
     }
 
     private suspend fun scan(nsfw: Float) = observer { signals(nsfw) }.onBatch(listOf(item))

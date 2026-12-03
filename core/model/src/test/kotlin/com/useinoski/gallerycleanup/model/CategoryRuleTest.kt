@@ -29,13 +29,13 @@ class CategoryRuleTest {
         val both = object : CategoryRule {
             override fun categorize(item: MediaItemMetadata): Set<MediaCategory> =
                 if (item.type == MediaType.Image) {
-                    setOf(MediaCategory.Screenshots, MediaCategory.OldItems)
+                    setOf(MediaCategory.People, MediaCategory.OldItems)
                 } else {
                     emptySet()
                 }
         }
         assertEquals(
-            setOf(MediaCategory.Screenshots, MediaCategory.OldItems),
+            setOf(MediaCategory.People, MediaCategory.OldItems),
             both.categorize(image()),
         )
         assertEquals(emptySet<MediaCategory>(), both.categorize(audio(isMusic = false)))

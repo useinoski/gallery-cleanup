@@ -78,7 +78,7 @@ class LabelCategoriesTest {
     @Test
     fun versionRecordsTheFloorTheLongSideAndTheMemeSwitch() {
         assertEquals(
-            "mlkit-image-labeling-17.0.9-bundled-categories-v1-long640-floor0-meme0",
+            "mlkit-image-labeling-17.0.9-bundled-categories-v2-long640-floor0-meme0",
             LabelScanVersion.of(640, 0f, includeMemeHint = false),
         )
         assertTrue(

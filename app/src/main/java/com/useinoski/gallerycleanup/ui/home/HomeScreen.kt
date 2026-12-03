@@ -231,7 +231,6 @@ internal val homeMediaCategories: Map<ScanCategory, MediaCategory> = mapOf(
     ScanCategory.Immodest to MediaCategory.Immodest,
     ScanCategory.AlcoholGambling to MediaCategory.Experimental,
     ScanCategory.People to MediaCategory.People,
-    ScanCategory.Screenshot to MediaCategory.Screenshots,
     ScanCategory.Video to MediaCategory.Videos,
 )
 
@@ -272,10 +271,9 @@ private fun categoryLabel(category: ScanCategory): Int = when (category) {
     ScanCategory.Immodest -> R.string.category_suggestive
     ScanCategory.AlcoholGambling -> R.string.category_alcohol_gambling
     ScanCategory.People -> R.string.category_people
-    ScanCategory.Screenshot -> R.string.category_screenshots
     ScanCategory.Video -> R.string.label_videos
     ScanCategory.Audio -> R.string.label_audio
-    ScanCategory.Unflagged -> error("Unflagged is not a review count")
+    ScanCategory.Screenshot, ScanCategory.Unflagged -> error("No Home tile for ${category.name}")
 }
 
 private fun scanMessage(phase: ScanPhase): Int = when (phase) {

@@ -8,7 +8,6 @@ import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.model.MediaCategory
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,7 +15,7 @@ class FlagPolicyTest {
     @Test
     fun nudityBeatsAFace() {
         val decision = FlagPolicy.decide(
-            ImageSignals(nsfw = nsfw(0.91f), faces = faces(2f), screenshotPath = true),
+            ImageSignals(nsfw = nsfw(0.91f), faces = faces(2f)),
         )
         assertEquals(ScanCategory.Sensitive, decision.category)
         assertEquals(0.91f, decision.confidence, 0.0001f)
@@ -50,12 +49,11 @@ class FlagPolicyTest {
     }
 
     @Test
-    fun aFaceGoesToPeopleAheadOfAScreenshot() {
+    fun aFaceAndMemeScoreGoToPeople() {
         val decision = FlagPolicy.decide(
             ImageSignals(
                 faces = faces(2f),
                 labels = labels(meme = 0.95f),
-                screenshotPath = true,
             ),
         )
         assertEquals(ScanCategory.People, decision.category)
@@ -64,17 +62,10 @@ class FlagPolicyTest {
     }
 
     @Test
-    fun memeLabelThenScreenshotFolderThenNothing() {
-        val meme = FlagPolicy.decide(ImageSignals(labels = labels(meme = 0.8f)))
-        assertEquals(ScanCategory.Screenshot, meme.category)
-        assertEquals(DetectionScoring.reviewIdentity(labels(meme = 0.8f)), meme.modelVersion)
-
-        val folder = FlagPolicy.decide(ImageSignals(screenshotPath = true, labels = labels(meme = 0.1f)))
-        assertEquals(ScanCategory.Screenshot, folder.category)
-        assertEquals(1f, folder.confidence, 0.0001f)
-        assertEquals(FlagPolicy.SCREENSHOT_PATH_RULE, folder.modelVersion)
-
-        val clear = FlagPolicy.decide(ImageSignals(nsfw = nsfw(0.1f), faces = faces(0f)))
+    fun memeScoreAloneIsUnflagged() {
+        val signals = ImageSignals(labels = labels(meme = 0.8f))
+        val clear = FlagPolicy.decide(signals)
+        assertTrue(FlagPolicy.categories(signals).isEmpty())
         assertEquals(ScanCategory.Unflagged, clear.category)
         assertEquals(0f, clear.confidence, 0.0001f)
         assertEquals(FlagPolicy.NONE, clear.modelVersion)
@@ -94,7 +85,7 @@ class FlagPolicyTest {
             labels = labels(alcohol = FlagPolicy.LABEL_THRESHOLD, meme = FlagPolicy.LABEL_THRESHOLD),
         )
         assertEquals(
-            setOf(MediaCategory.Sensitive, MediaCategory.People, MediaCategory.Experimental, MediaCategory.Screenshots),
+            setOf(MediaCategory.Sensitive, MediaCategory.People, MediaCategory.Experimental),
             FlagPolicy.categories(atThresholds),
         )
         assertEquals(
@@ -117,20 +108,6 @@ class FlagPolicyTest {
             labels = labels(alcohol = belowLabel, gambling = belowLabel, meme = belowLabel, money = 0.99f),
         )
         assertTrue(FlagPolicy.categories(belowThresholds).isEmpty())
-        assertEquals(
-            setOf(MediaCategory.Screenshots),
-            FlagPolicy.categories(belowThresholds.copy(screenshotPath = true)),
-        )
-    }
-
-    @Test
-    fun screenshotFolderIsAPathSegmentNotAFileName() {
-        assertTrue(isScreenshotFolder("Pictures/Screenshots/Screenshot_1.png"))
-        assertTrue(isScreenshotFolder("DCIM/screenshots/a.jpg"))
-        assertFalse(isScreenshotFolder("DCIM/Camera/Screenshot_1.png"))
-        assertFalse(isScreenshotFolder("DCIM/Camera/IMG.jpg"))
-        assertFalse(isScreenshotFolder(null))
-        assertFalse(isScreenshotFolder(""))
     }
 
     @Test

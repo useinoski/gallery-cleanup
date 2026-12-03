@@ -115,7 +115,9 @@ fun GalleryApp(
                     val access = destination.access
                     val sdk = Build.VERSION.SDK_INT
                     val openReview = reviewCategoryName?.let { name ->
-                        ScanCategory.entries.firstOrNull { category -> category.name == name }
+                        ScanCategory.entries.firstOrNull { category ->
+                            category != ScanCategory.Screenshot && category.name == name
+                        }
                     }
                     if (openReview != null) {
                         ReviewRoute(
