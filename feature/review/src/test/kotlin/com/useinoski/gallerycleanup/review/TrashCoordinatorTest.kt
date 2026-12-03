@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.review
 
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,7 +27,7 @@ class TrashCoordinatorTest {
     @Test
     fun zeroItemsRequestsNothingAndLaunchesNothing() {
         val h = Harness()
-        h.coordinator.start(emptyList())
+        h.start(emptyList())
         assertTrue(h.requests.isEmpty())
         assertNull(h.coordinator.launch.value)
         assertFalse(h.coordinator.active.value)
@@ -36,7 +37,7 @@ class TrashCoordinatorTest {
     @Test
     fun okMarksOnlyThatBatchThenContinuesAndClearsAfterTheLast() = runTest {
         val h = Harness()
-        h.coordinator.start(items(2001))
+        h.start(items(2001))
         assertEquals("r0", h.launchNext())
         assertTrue(h.decisions.trashed.isEmpty())
         h.coordinator.onResult(true)
@@ -55,7 +56,7 @@ class TrashCoordinatorTest {
     @Test
     fun cancelMarksNothingMoreAndNeverRequestsALaterBatch() = runTest {
         val h = Harness()
-        h.coordinator.start(items(4500))
+        h.start(items(4500))
         h.launchNext()
         h.coordinator.onResult(true)
         h.launchNext()
@@ -71,7 +72,7 @@ class TrashCoordinatorTest {
     @Test
     fun factoryExceptionFailsWithNothingMarked() = runTest {
         val h = Harness(failOnRequest = 0)
-        h.coordinator.start(items(3))
+        h.start(items(3))
         assertEquals(1, h.failed)
         assertTrue(h.decisions.trashed.isEmpty())
         assertNull(h.coordinator.launch.value)
@@ -82,7 +83,7 @@ class TrashCoordinatorTest {
     @Test
     fun factoryExceptionOnLaterBatchKeepsEarlierBatchTrashedAndStops() = runTest {
         val h = Harness(failOnRequest = 1)
-        h.coordinator.start(items(2001))
+        h.start(items(2001))
         h.launchNext()
         h.coordinator.onResult(true)
         assertEquals(1, h.failed)
@@ -93,7 +94,7 @@ class TrashCoordinatorTest {
     @Test
     fun markTrashedExceptionFailsAndStops() = runTest {
         val h = Harness(markError = IllegalStateException("db"))
-        h.coordinator.start(items(2001))
+        h.start(items(2001))
         h.launchNext()
         h.coordinator.onResult(true)
         assertEquals(1, h.failed)
@@ -105,7 +106,7 @@ class TrashCoordinatorTest {
     @Test
     fun acknowledgeClearsTheLaunchSoItIsNotLaunchedTwice() {
         val h = Harness()
-        h.coordinator.start(items(1))
+        h.start(items(1))
         val launch = h.coordinator.launch.value!!
         h.coordinator.acknowledge(launch.id + 1) // wrong id: ignored
         assertEquals(launch, h.coordinator.launch.value)
@@ -116,8 +117,8 @@ class TrashCoordinatorTest {
     @Test
     fun startWhileActiveIsIgnored() {
         val h = Harness()
-        h.coordinator.start(items(1))
-        h.coordinator.start(items(5))
+        h.start(items(1))
+        h.start(items(5))
         assertEquals(1, h.requests.size)
     }
 
@@ -147,7 +148,7 @@ class TrashCoordinatorTest {
     @Test
     fun missingMiddleUriIsSkippedAndNeverMarked() = runTest {
         val h = Harness(gone = mutableSetOf("uri-1"))
-        h.coordinator.start(items(3))
+        h.start(items(3))
         assertEquals(listOf(listOf("uri-0", "uri-2")), h.requests)
         h.launchNext()
         h.coordinator.onResult(true)
@@ -159,7 +160,7 @@ class TrashCoordinatorTest {
     @Test
     fun allGoneSkipsDialogMarksNothingButClearsSelection() {
         val h = Harness(gone = mutableSetOf("uri-0", "uri-1"))
-        h.coordinator.start(items(2))
+        h.start(items(2))
         assertTrue(h.requests.isEmpty())
         assertNull(h.coordinator.launch.value)
         assertEquals(1, h.allTrashed)
@@ -171,7 +172,7 @@ class TrashCoordinatorTest {
     @Test
     fun emptyStartNeverCallsOnAllTrashed() {
         val h = Harness()
-        h.coordinator.start(emptyList())
+        h.start(emptyList())
         assertEquals(0, h.allTrashed)
     }
 
@@ -179,7 +180,7 @@ class TrashCoordinatorTest {
     fun illegalArgumentRetriesOnceWithoutTheStaleUri() = runTest {
         lateinit var h: Harness
         h = Harness(illegalOn = setOf(0), onIllegal = { h.gone += "uri-1" })
-        h.coordinator.start(items(3))
+        h.start(items(3))
         assertEquals(listOf(listOf("uri-0", "uri-1", "uri-2"), listOf("uri-0", "uri-2")), h.requests)
         h.launchNext()
         h.coordinator.onResult(true)
@@ -190,7 +191,7 @@ class TrashCoordinatorTest {
     @Test
     fun illegalArgumentTwiceFailsWithNothingMarked() = runTest {
         val h = Harness(illegalOn = setOf(0, 1))
-        h.coordinator.start(items(2))
+        h.start(items(2))
         assertEquals(2, h.requests.size)
         assertEquals(1, h.failed)
         assertEquals(0, h.allTrashed)
@@ -203,7 +204,7 @@ class TrashCoordinatorTest {
         val h = Harness(restored = TrashProgress(current = keys(1, 2), remaining = keys(2, 3)))
         assertTrue(h.coordinator.active.value)
 
-        h.coordinator.start(items(3))
+        h.start(items(3))
 
         assertNull(h.coordinator.launch.value)
         assertTrue(h.requests.isEmpty())
@@ -242,18 +243,43 @@ class TrashCoordinatorTest {
         assertEquals(0, h.allTrashed)
     }
 
+    @Test
+    fun existenceIsCheckedOncePerBatch() {
+        val h = Harness()
+        h.start(items(2001))
+        assertEquals(listOf(2000), h.existsCalls.map { it.size })
+        h.launchNext()
+        h.result(true)
+        assertEquals(listOf(2000, 1), h.existsCalls.map { it.size })
+    }
+
+    @Test
+    fun illegalArgumentRetryChecksExistenceOneMoreTime() {
+        val h = Harness(illegalOn = setOf(0))
+        h.start(items(3))
+        assertEquals(listOf(3, 3), h.existsCalls.map { it.size })
+    }
+
+    @Test
+    fun allGoneNeverBuildsARequestAndChecksOnce() {
+        val h = Harness(gone = mutableSetOf("uri-0", "uri-1"))
+        h.start(items(2))
+        assertEquals(1, h.existsCalls.size)
+        assertTrue(h.requests.isEmpty())
+    }
+
     private fun items(n: Int) = (0 until n).map { i -> TrashItem(MediaKey(MediaType.Image, i.toLong()), "uri-$i") }
 
     private fun keys(from: Int, to: Int) = (from until to).map { MediaKey(MediaType.Image, it.toLong()) }
 
     private fun batchSizes(n: Int): List<Int> {
         val h = Harness()
-        h.coordinator.start(items(n))
+        h.start(items(n))
         val sizes = mutableListOf<Int>()
         while (h.coordinator.launch.value != null) {
             h.launchNext()
             sizes += h.requests.last().size
-            kotlinx.coroutines.runBlocking { h.coordinator.onResult(true) }
+            h.result(true)
         }
         return sizes
     }
@@ -275,6 +301,7 @@ class TrashCoordinatorTest {
         val decisions = Decisions(markError)
         var allTrashed = 0
         var failed = 0
+        val existsCalls = mutableListOf<List<String>>()
 
         val coordinator = TrashCoordinator(
             factory = TrashRequestFactory<String> { uris ->
@@ -293,9 +320,16 @@ class TrashCoordinatorTest {
             restored = restored,
             uriFor = uriFor,
             maxBatch = maxBatch,
-            exists = UriExists { uri -> uri !in gone },
+            exists = UriExists { uris ->
+                existsCalls += uris
+                uris.filter { uri -> uri !in gone }.toSet()
+            },
             awaitGrid = awaitGrid,
         )
+
+        fun start(items: List<TrashItem>) = runBlocking { coordinator.start(items) }
+
+        fun result(ok: Boolean) = runBlocking { coordinator.onResult(ok) }
 
         /** What the composable does: read the request, then acknowledge it. */
         fun launchNext(): String {

@@ -102,7 +102,7 @@ internal class ReviewViewModel(
     pending: Flow<List<ScanResult>>,
     private val decisions: ReviewDecisions,
     trashRequests: TrashRequestFactory<IntentSender>,
-    uriExists: UriExists = UriExists { true },
+    uriExists: UriExists = UriExists { uris -> uris.toSet() },
     private val savedState: SavedStateHandle = SavedStateHandle(),
     started: SharingStarted = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
 ) : ViewModel() {
@@ -124,6 +124,8 @@ internal class ReviewViewModel(
     val keepNotice: StateFlow<ReviewNotice?> = _keepNotice.asStateFlow()
 
     private var keepInFlight = false
+
+    private var trashStarting = false
 
     private val trash = TrashCoordinator(
         factory = trashRequests,
@@ -187,7 +189,7 @@ internal class ReviewViewModel(
      * shows [ReviewNotice.KeepFailed] instead of "N kept".
      */
     fun keepSelected() {
-        if (keepInFlight || trash.active.value) return
+        if (keepInFlight || trashStarting || trash.active.value) return
         val keys = selectedMediaKeys()
         if (keys.isEmpty()) return
         keepInFlight = true
@@ -218,12 +220,22 @@ internal class ReviewViewModel(
      * last batch succeeded.
      */
     fun trashSelected() {
-        if (keepInFlight || trash.active.value) return
+        if (keepInFlight || trashStarting || trash.active.value) return
         val selected = visibleNow()
         val items = (uiState.value as? ReviewUiState.Items)?.items.orEmpty()
             .filter { item -> item.stableKey in selected }
             .map { item -> TrashItem(MediaKey(item.mediaType, item.id), item.contentUri) }
-        trash.start(items)
+        if (items.isEmpty()) return
+        // start() is suspend (the existence check runs off the main thread).
+        // trashStarting covers the gap before the coordinator turns active.
+        trashStarting = true
+        viewModelScope.launch {
+            try {
+                trash.start(items)
+            } finally {
+                trashStarting = false
+            }
+        }
     }
 
     /** The screen launched batch [id]; clear it so it is never launched twice. */

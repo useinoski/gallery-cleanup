@@ -127,7 +127,7 @@ class ReviewViewModelTrashTest {
     @Test
     fun goneItemIsSkippedAndOnlyExistingOneIsTrashed() = runTest {
         val decisions = RecordingTrash()
-        val vm = viewModel(rows(2), decisions, UriExists { uri -> !uri.endsWith("/2") })
+        val vm = viewModel(rows(2), decisions, UriExists { uris -> uris.filter { !it.endsWith("/2") }.toSet() })
         vm.selectAll()
 
         vm.trashSelected()
@@ -142,7 +142,7 @@ class ReviewViewModelTrashTest {
     @Test
     fun allGoneClearsSelectionWithoutLaunch() = runTest {
         val decisions = RecordingTrash()
-        val vm = viewModel(rows(2), decisions, UriExists { false })
+        val vm = viewModel(rows(2), decisions, UriExists { emptySet() })
         vm.selectAll()
 
         vm.trashSelected()
@@ -256,7 +256,7 @@ class ReviewViewModelTrashTest {
     private fun viewModel(
         list: List<ScanResult>,
         decisions: ReviewDecisions,
-        exists: UriExists = UriExists { true },
+        exists: UriExists = UriExists { uris -> uris.toSet() },
         factory: TrashRequestFactory<IntentSender> = TrashRequestFactory { realSender() },
     ) = ReviewViewModel(
         category = MediaCategory.Sensitive.toReviewCategory(),
