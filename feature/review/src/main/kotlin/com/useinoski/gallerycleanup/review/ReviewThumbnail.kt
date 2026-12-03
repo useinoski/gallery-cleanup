@@ -97,13 +97,21 @@ internal val ThumbnailPrivacyKey = SemanticsPropertyKey<ThumbnailPrivacy>("Thumb
 
 internal var SemanticsPropertyReceiver.thumbnailPrivacy by ThumbnailPrivacyKey
 
+/**
+ * How one cell is drawn. [sensitive] is [ScanCategory.isBlurred].
+ *
+ * A plain cell and a selected cell use this same function. Selection does
+ * not clear the blur: [selected] wins over [revealed], so a thumbnail the
+ * user had tapped open is hidden again while it is selected.
+ */
 internal fun thumbnailPrivacy(
     sensitive: Boolean,
     revealed: Boolean,
     hasBitmap: Boolean,
     sdkInt: Int,
+    selected: Boolean = false,
 ): ThumbnailPrivacy = when {
-    !sensitive || revealed -> ThumbnailPrivacy.Clear
+    !sensitive || (revealed && !selected) -> ThumbnailPrivacy.Clear
     !hasBitmap -> ThumbnailPrivacy.Hidden
     sdkInt >= Build.VERSION_CODES.S -> ThumbnailPrivacy.Blurred
     else -> ThumbnailPrivacy.Obscured
@@ -215,6 +223,7 @@ internal fun ReviewThumbnail(
         revealed = revealed,
         hasBitmap = bitmap != null,
         sdkInt = sdkInt,
+        selected = selected,
     )
     val unavailable = privacy == ThumbnailPrivacy.Clear && loadFinished && bitmap == null
     val description = when {
