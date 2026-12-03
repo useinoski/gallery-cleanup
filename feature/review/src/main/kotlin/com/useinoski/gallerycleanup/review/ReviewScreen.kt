@@ -75,7 +75,7 @@ internal fun ReviewScreen(
     // remember(category) resets the set when the user opens a different
     // category without this composable leaving the tree. Leaving the tree
     // drops it either way. The set is not saved.
-    var revealed by remember(category.source) { mutableStateOf(emptySet<String>()) }
+    var revealed by remember(category.key) { mutableStateOf(emptySet<String>()) }
     val selecting = selectedKeys.isNotEmpty()
     val name = stringResource(category.titleRes)
     val title = if (selecting) {

@@ -1,55 +1,61 @@
 package com.useinoski.gallerycleanup.review
 
-import com.useinoski.gallerycleanup.data.ScanCategory
+import com.useinoski.gallerycleanup.model.MediaCategory
 
 /**
- * What the grid needs from a stored category: a title, and whether the
- * thumbnail starts hidden.
+ * What the grid needs from a category: a stable key, a title, and whether
+ * the thumbnail starts hidden.
  *
- * [source] is still [ScanCategory]. Callers outside this module pass that
- * enum into [ReviewRoute]. This type is the only one the screen reads.
+ * A Kotlin `data class` writes `equals`, `hashCode`, `toString` and `copy`
+ * for you, so this is a small value object without the Java boilerplate.
+ *
+ * [key] never changes between releases. It names the ViewModel and resets
+ * the tap-to-reveal set when the user opens another category.
+ *
+ * [sensitive] means "blurred". The grid, the selected cell and tap-to-reveal
+ * all read this one flag, so no screen code switches on a category.
  */
 internal data class ReviewCategory(
-    val source: ScanCategory,
+    val key: String,
     val titleRes: Int,
     val sensitive: Boolean,
 )
 
 /**
- * Thumbnails that start hidden.
+ * The one place this module maps [MediaCategory] onto the grid.
  *
- * [ScanCategory.Sensitive] is nudity / NSFW. [ScanCategory.Immodest] is
- * suggestive. Both are blurred, on a plain cell and on a selected cell.
- * Tap-to-reveal uses the same flag. This is a stopgap until the screen
- * takes [com.useinoski.gallerycleanup.model.MediaCategory], where Immodest
- * is already blurred.
+ * `sensitive = this.sensitive` reads the enum's own flag, which is true for
+ * both Sensitive and Immodest. Immodest therefore takes exactly the same
+ * blur path as Sensitive. (`this.sensitive` is the enum property, not the
+ * parameter being set; Kotlin names the argument on the left.)
  */
-internal fun ScanCategory.isBlurred(): Boolean =
-    this == ScanCategory.Sensitive || this == ScanCategory.Immodest
-
-/**
- * The one place this module maps [ScanCategory] onto the grid.
- *
- * [isBlurred] is the only blur decision. The grid, the selected cell, and
- * tap-to-reveal all read [ReviewCategory.sensitive], which is that function.
- * [com.useinoski.gallerycleanup.model.MediaCategory] exists, and a later
- * change should replace this function and the parameter of [ReviewRoute].
- * This screen still takes [ScanCategory]. The grid does not switch on the
- * enum itself.
- */
-internal fun ScanCategory.toReviewCategory(): ReviewCategory = ReviewCategory(
-    source = this,
+internal fun MediaCategory.toReviewCategory(): ReviewCategory = ReviewCategory(
+    key = id,
     titleRes = reviewTitleRes(),
-    sensitive = isBlurred(),
+    sensitive = sensitive,
 )
 
-private fun ScanCategory.reviewTitleRes(): Int = when (this) {
-    ScanCategory.Sensitive -> R.string.review_category_nudity
-    ScanCategory.Immodest -> R.string.review_category_suggestive
-    ScanCategory.AlcoholGambling -> R.string.review_category_alcohol_gambling
-    ScanCategory.People -> R.string.review_category_people
-    ScanCategory.Screenshot -> R.string.review_category_screenshots
-    ScanCategory.Video -> R.string.review_category_videos
-    ScanCategory.Audio -> R.string.review_category_audio
-    ScanCategory.Unflagged -> R.string.review_category_unflagged
+// `when` over an enum with no `else` must cover every constant. Add a
+// MediaCategory and this stops compiling until it has a title. Java's
+// switch statement does not check that.
+private fun MediaCategory.reviewTitleRes(): Int = when (this) {
+    MediaCategory.Sensitive -> R.string.review_category_nudity
+    MediaCategory.Immodest -> R.string.review_category_suggestive
+    MediaCategory.Screenshots -> R.string.review_category_screenshots
+    MediaCategory.ChatImages -> R.string.review_category_chat_images
+    MediaCategory.OldItems -> R.string.review_category_old_items
+    MediaCategory.Music -> R.string.review_category_music
+    MediaCategory.OtherAudio -> R.string.review_category_other_audio
+    MediaCategory.Videos -> R.string.review_category_videos
+    MediaCategory.People -> R.string.review_category_people
+    MediaCategory.Experimental -> R.string.review_category_experimental
 }
+
+/**
+ * Categories in the order a list screen should show them.
+ *
+ * This is [MediaCategory.entries], whose declaration order already puts
+ * Immodest right after Sensitive. `entries` is the Kotlin 1.9+ replacement
+ * for `values()`: it is a cached immutable list, not a fresh array.
+ */
+internal val reviewCategoryOrder: List<MediaCategory> = MediaCategory.entries

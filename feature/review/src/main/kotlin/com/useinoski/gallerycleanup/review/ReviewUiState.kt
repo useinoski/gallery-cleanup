@@ -2,7 +2,6 @@ package com.useinoski.gallerycleanup.review
 
 import com.useinoski.gallerycleanup.data.AnalysisOutcome
 import com.useinoski.gallerycleanup.data.ReviewStatus
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.model.MediaType
 
@@ -37,7 +36,7 @@ internal data class ReviewItem(
     val id: Long,
     val mediaType: MediaType,
     val contentUri: String,
-    /** [ScanCategory.isBlurred]. Plain and selected cells both read this. */
+    /** [ReviewCategory.sensitive]. Plain and selected cells both read this. */
     val sensitive: Boolean,
 )
 
@@ -56,21 +55,21 @@ internal val ReviewItem.checkTag: String
  * Turns one emission into the grid.
  *
  * [com.useinoski.gallerycleanup.data.RoomScanResultStore.observePending]
- * already drops kept, trashed, failed, and removed rows. Status, outcome,
- * and category are checked again so a row that does not belong on this
- * screen is not drawn if it shows up in the list. Removed is not a field
+ * already drops kept, trashed, failed, and removed rows. Status and outcome
+ * are checked again so a row that does not belong on this screen is not
+ * drawn if it shows up in the list. Category membership is not checked
+ * here: the upstream flow is already one category's list (an
+ * `item_category` row), and a row's stored scan bucket may differ from it. Removed is not a field
  * on [ScanResult]: that file is simply absent, and the next emission
  * without it is what takes the cell off the grid. Order is kept. The query
  * sorts newest scan first; this function does not sort again.
  */
-internal fun List<ScanResult>.toReviewUiState(category: ScanCategory): ReviewUiState {
-    val reviewCategory = category.toReviewCategory()
-    val items = mapNotNull { result -> result.toReviewItemOrNull(reviewCategory) }
+internal fun List<ScanResult>.toReviewUiState(category: ReviewCategory): ReviewUiState {
+    val items = mapNotNull { result -> result.toReviewItemOrNull(category) }
     return if (items.isEmpty()) ReviewUiState.Empty else ReviewUiState.Items(items)
 }
 
 private fun ScanResult.toReviewItemOrNull(category: ReviewCategory): ReviewItem? {
-    if (this.category != category.source) return null
     if (reviewStatus != ReviewStatus.Pending) return null
     if (analysisOutcome != AnalysisOutcome.Scored) return null
     return ReviewItem(
