@@ -95,7 +95,36 @@ abstract class ItemCategoryDao {
         status: ReviewStatus,
         failedOutcome: AnalysisOutcome,
     ): Flow<List<ScanResultEntity>>
+
+    /**
+     * Dev 2: Counts matching rows by stored category ID in a single query
+     * across all categories. It applies the same review status, analysis
+     * outcome, and present-file filters as [observePending] without changing
+     * that query.
+     */
+    @Query(
+        """
+        SELECT item_category.category_id AS categoryId, COUNT(*) AS count
+        FROM scan_results
+        INNER JOIN item_category
+            ON item_category.media_store_id = scan_results.media_store_id
+            AND item_category.media_type = scan_results.media_type
+        LEFT JOIN media_item
+            ON media_item.type = scan_results.media_type
+            AND media_item.media_id = scan_results.media_store_id
+        WHERE scan_results.review_status = :status
+            AND scan_results.analysis_outcome != :failedOutcome
+            AND (media_item.media_id IS NULL OR media_item.removed = 0)
+        GROUP BY item_category.category_id
+        """,
+    )
+    abstract fun observePendingCounts(
+        status: ReviewStatus,
+        failedOutcome: AnalysisOutcome,
+    ): Flow<List<MediaCategoryCountRow>>
 }
+
+data class MediaCategoryCountRow(val categoryId: String, val count: Int)
 
 /**
  * Pending scored rows that have this category and are still in the library.

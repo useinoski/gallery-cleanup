@@ -80,3 +80,16 @@ abstract class GalleryDatabase : RoomDatabase() {
 fun roomScanResultStore(context: Context): RoomScanResultStore {
     return RoomScanResultStore(GalleryDatabase.get(context))
 }
+
+/** Runs a cross-module test with a fresh in-memory store and closes it afterward. */
+suspend fun withInMemoryScanResultStoreForTest(
+    context: Context,
+    test: suspend (RoomScanResultStore) -> Unit,
+) {
+    val database = Room.inMemoryDatabaseBuilder(context, GalleryDatabase::class.java).build()
+    try {
+        test(RoomScanResultStore(database))
+    } finally {
+        database.close()
+    }
+}

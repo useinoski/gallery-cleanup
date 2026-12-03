@@ -31,6 +31,7 @@ import com.useinoski.gallerycleanup.media.AudioScanRequest
 import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.media.audioScanRequest
 import com.useinoski.gallerycleanup.model.LibraryAccess
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaType
 import com.useinoski.gallerycleanup.model.PermissionState
 import com.useinoski.gallerycleanup.model.ScanPhase
@@ -225,15 +226,16 @@ private fun ScanCard(
     }
 }
 
-private val flaggedOrder: List<ScanCategory> = listOf(
-    ScanCategory.Sensitive,
-    ScanCategory.Immodest,
-    ScanCategory.AlcoholGambling,
-    ScanCategory.People,
-    ScanCategory.Screenshot,
-    ScanCategory.Video,
-    ScanCategory.Audio,
+internal val homeMediaCategories: Map<ScanCategory, MediaCategory> = mapOf(
+    ScanCategory.Sensitive to MediaCategory.Sensitive,
+    ScanCategory.Immodest to MediaCategory.Immodest,
+    ScanCategory.AlcoholGambling to MediaCategory.Experimental,
+    ScanCategory.People to MediaCategory.People,
+    ScanCategory.Screenshot to MediaCategory.Screenshots,
+    ScanCategory.Video to MediaCategory.Videos,
 )
+
+private val flaggedOrder = homeMediaCategories.keys.toList() + ScanCategory.Audio
 
 @Composable
 private fun FlaggedCounts(

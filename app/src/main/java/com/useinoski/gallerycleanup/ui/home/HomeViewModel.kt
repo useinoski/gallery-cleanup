@@ -47,9 +47,9 @@ data class AppUiState(
  * [state] is a StateFlow. Unlike a one-shot callback, it always has a current
  * value, so a new collector (a rotated screen) gets the latest counts immediately.
  *
- * [flaggedCounts] is the Room flow of pending review rows, one count per
- * category. The collector writes each emission into [state]. A new screen
- * reads the current value instead of waiting for the next scan write.
+ * [flaggedCounts] supplies one pending count per category from the same
+ * sources as the review lists. The collector writes each emission into
+ * [state]. A new screen reads the current value without waiting for a scan write.
  */
 class HomeViewModel(
     private val repository: MediaRepository,

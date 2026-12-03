@@ -343,6 +343,7 @@ class GalleryScreenTest {
         compose.onNodeWithText("People: 5").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Videos: 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Suggestive: 0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Experimental: 0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Screenshots: 0").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Unflagged").assertCountEquals(0)
         compose.onNodeWithText("Review Nudity").performScrollTo().assertIsDisplayed()

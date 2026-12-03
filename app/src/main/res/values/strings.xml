@@ -65,7 +65,7 @@
     <string name="review_open">Review %1$s</string>
     <string name="category_nudity">Nudity</string>
     <string name="category_suggestive">Suggestive</string>
-    <string name="category_alcohol_gambling">Alcohol / gambling</string>
+    <string name="category_alcohol_gambling">Experimental</string>
     <string name="category_people">People</string>
     <string name="category_screenshots">Screenshots</string>
 </resources>
