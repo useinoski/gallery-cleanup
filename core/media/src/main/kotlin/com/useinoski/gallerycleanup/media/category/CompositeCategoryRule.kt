@@ -30,7 +30,7 @@ class CompositeCategoryRule(
 }
 
 /**
- * Screenshot, chat-image, and old-item rules, in that order.
+ * Metadata rules used by the scanner. Age applies to all supported media.
  *
  * [oldItemMonths] defaults to six. [clock] decides "today" for the old-item
  * rule. Pass [Clock.fixed] from a test.
@@ -38,10 +38,4 @@ class CompositeCategoryRule(
 fun standardCategoryRules(
     clock: Clock,
     oldItemMonths: OldItemMonths = OldItemMonths.Six,
-): CategoryRule = CompositeCategoryRule(
-    listOf(
-        ScreenshotRule,
-        ChatImageRule,
-        OldItemRule(clock = clock, months = oldItemMonths),
-    ),
-)
+): CategoryRule = OldItemRule(clock = clock, months = oldItemMonths)

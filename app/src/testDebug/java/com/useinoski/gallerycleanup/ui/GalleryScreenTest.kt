@@ -308,6 +308,7 @@ class GalleryScreenTest {
                     ScanCategory.Sensitive -> 2
                     ScanCategory.People -> 5
                     ScanCategory.Video -> 1
+                    ScanCategory.Screenshot -> 3
                     else -> 0
                 }
             },
@@ -344,7 +345,7 @@ class GalleryScreenTest {
         compose.onNodeWithText("Videos: 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Suggestive: 0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Experimental: 0").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Screenshots: 0").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Screenshots", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Unflagged").assertCountEquals(0)
         compose.onNodeWithText("Review Nudity").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Review People").performScrollTo().assertIsDisplayed()

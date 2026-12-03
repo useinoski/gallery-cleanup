@@ -43,8 +43,10 @@ internal fun observeHomePendingCounts(store: RoomScanResultStore): Flow<Category
     combine(store.observePendingMediaCategoryCounts(), store.observePendingCounts()) { media, scan ->
         CategoryCounts(
             pending = ScanCategory.entries.associateWith { category ->
-                val mediaCategory = homeMediaCategories[category]
-                if (mediaCategory == null) scan[category] else media.getValue(mediaCategory)
+                when (category) {
+                    ScanCategory.Screenshot -> 0
+                    else -> homeMediaCategories[category]?.let(media::getValue) ?: scan[category]
+                }
             },
         )
     }

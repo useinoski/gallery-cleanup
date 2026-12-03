@@ -26,6 +26,7 @@ class HomePendingCountsTest {
         }
     }
 
+    @Suppress("DEPRECATION")
     private suspend fun assertHomeTileCounts(store: RoomScanResultStore) {
         suspend fun add(
             id: Long,
@@ -52,7 +53,8 @@ class HomePendingCountsTest {
         add(1, MediaCategory.Immodest, scanCategory = ScanCategory.Sensitive)
         add(2, MediaCategory.Sensitive)
         add(3, MediaCategory.Experimental)
-        add(4, MediaCategory.Screenshots)
+        add(4, MediaCategory.Screenshots, scanCategory = ScanCategory.Screenshot)
+        add(11, MediaCategory.ChatImages)
         add(5, MediaCategory.People, MediaCategory.Videos, type = MediaType.Video)
         add(6, MediaCategory.People)
         add(7, type = MediaType.Audio, scanCategory = ScanCategory.Audio)
@@ -60,7 +62,7 @@ class HomePendingCountsTest {
         store.markKept(listOf(kept.key))
         val failed = add(9, MediaCategory.Sensitive)
         store.recordFailure(failed.key, failed.contentUri)
-        val removed = add(10, MediaCategory.Screenshots)
+        val removed = add(10, MediaCategory.People)
         store.upsertBatch(
             listOf(
                 MediaItem(
@@ -69,7 +71,7 @@ class HomePendingCountsTest {
                     type = removed.mediaType,
                     dateAdded = 1L,
                     size = 1L,
-                    path = "Pictures/Screenshots/removed.jpg",
+                    path = "DCIM/Camera/removed.jpg",
                     mimeType = "image/jpeg",
                 ),
             ),
@@ -82,8 +84,6 @@ class HomePendingCountsTest {
             ScanCategory.Immodest to listOf(1L),
             ScanCategory.AlcoholGambling to listOf(3L),
             ScanCategory.People to listOf(6L, 5L),
-            // Screenshots are hidden from pending lists and counts.
-            ScanCategory.Screenshot to emptyList<Long>(),
             ScanCategory.Video to listOf(5L),
         )
         assertEquals(expectedIds.keys, homeMediaCategories.keys)
@@ -99,6 +99,12 @@ class HomePendingCountsTest {
         val mediaCounts = store.observePendingMediaCategoryCounts().first()
         assertEquals(MediaCategory.entries.toSet(), mediaCounts.keys)
         val categoriesWithoutTiles = mediaCounts.keys - homeMediaCategories.values.toSet()
-        categoriesWithoutTiles.forEach { category -> assertEquals(0, mediaCounts.getValue(category)) }
+        assertEquals(
+            emptyMap<MediaCategory, Int>(),
+            mediaCounts.filterKeys { it in categoriesWithoutTiles }.filterValues { it != 0 },
+        )
+        assertEquals(1, store.observePendingCounts().first()[ScanCategory.Screenshot])
+        assertEquals(0, tiles[ScanCategory.Screenshot])
+        assertEquals(expectedIds.values.sumOf { it.size } + audio.size, tiles.flagged)
     }
 }

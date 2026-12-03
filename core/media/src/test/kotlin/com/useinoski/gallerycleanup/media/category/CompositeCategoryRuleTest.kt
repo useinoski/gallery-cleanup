@@ -14,7 +14,7 @@ class CompositeCategoryRuleTest {
     private val clock = fixedClock("2026-11-26T12:00:00Z")
 
     @Test
-    fun unionsEveryMatch() {
+    fun anOldChatScreenshotMatchesOnlyByAge() {
         val rules = standardCategoryRules(clock)
         val chatScreenshot = imageAt(
             folder = "WhatsApp/Media/WhatsApp Images/Sent/",
@@ -22,7 +22,7 @@ class CompositeCategoryRuleTest {
             dateTakenMillis = takenMillis(LocalDate.parse("2020-01-01")),
         )
         assertEquals(
-            setOf(MediaCategory.Screenshots, MediaCategory.ChatImages, MediaCategory.OldItems),
+            setOf(MediaCategory.OldItems),
             rules.categorize(chatScreenshot),
         )
     }

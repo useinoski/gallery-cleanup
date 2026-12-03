@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.scan
 
 import com.useinoski.gallerycleanup.data.MODEL_VERSION_NONE
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,7 +23,7 @@ class PipelineModelVersionsTest {
         assertTrue(versions.contains("mlkit-image-labels-v1|labels-v1"))
         assertTrue(versions.contains(FlagPolicy.VIDEO_RULE))
         assertTrue(versions.contains(FlagPolicy.AUDIO_RULE))
-        assertTrue(versions.contains(FlagPolicy.SCREENSHOT_PATH_RULE))
+        assertFalse(versions.contains("screenshot-path|v1"))
         assertTrue(versions.contains(FlagPolicy.NONE))
     }
 

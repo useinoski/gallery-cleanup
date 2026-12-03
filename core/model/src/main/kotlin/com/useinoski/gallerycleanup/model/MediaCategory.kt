@@ -28,8 +28,7 @@ package com.useinoski.gallerycleanup.model
  *
  * - `Sensitive` → [Sensitive]
  * - `Immodest` → [Immodest]. It does not fold into [Sensitive].
- * - `Screenshot` → [Screenshots]. A meme filed there stays there until a
- *   later rule places it in [ChatImages].
+ * - Historical `Screenshot` → `screenshots`.
  * - `People` → [People]
  * - `Video` → [Videos]
  * - `Audio` → [Music] or [OtherAudio]. The stored row has no IS_MUSIC
@@ -38,7 +37,8 @@ package com.useinoski.gallerycleanup.model
  * - `Unflagged` → no category here. An empty match set is not a value of
  *   this type.
  *
- * [ChatImages] and [OldItems] have no stored bucket yet.
+ * Screenshots and chat images are classified by content. Their historical
+ * category IDs stay reserved for reading existing rows.
  *
  * An enum, not a sealed interface. Every category has the same three facts,
  * which is also why [MediaType] is an enum. [PermissionState] is a sealed
@@ -75,22 +75,16 @@ enum class MediaCategory(
         experimental = false,
     ),
 
-    /**
-     * Screenshots. The rule in `:core:media` matches a `Screenshots` or
-     * `Bildschirmfotos` folder, or a file name that starts with `Screenshot`.
-     * Memes and chat-app downloads are [ChatImages].
-     */
+    /** Historical review category retained for stored rows. */
+    @Deprecated("Content-only now. The ID stays reserved. Do not emit.")
     Screenshots(
         id = "screenshots",
         sensitive = false,
         experimental = false,
     ),
 
-    /**
-     * Memes and pictures saved by a chat app. The folder list lives in
-     * `:core:media`. The scan still files a meme label with the screenshots
-     * until that rule is wired to the worker.
-     */
+    /** Historical review category retained for stored rows. */
+    @Deprecated("Content-only now. The ID stays reserved. Do not emit.")
     ChatImages(
         id = "chat-images",
         sensitive = false,
@@ -168,12 +162,15 @@ enum class MediaCategory(
          * The category stored under [id], or null when this version has no
          * such id.
          *
-         * The match is exact, including case. Null means the string is not a
+         * The match is case-sensitive. `chat_images` also resolves to the
+         * historical category stored as `chat-images`. Null means the string is not a
          * known id. It does not mean the file was scanned and nothing
          * matched. Callers keep a row with an unknown id out of the review
          * groups rather than filing it under a nearby category.
          */
-        fun fromId(id: String): MediaCategory? =
-            entries.find { category -> category.id == id }
+        fun fromId(id: String): MediaCategory? {
+            val storedId = if (id == "chat_images") "chat-images" else id
+            return entries.find { category -> category.id == storedId }
+        }
     }
 }

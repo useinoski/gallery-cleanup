@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@Suppress("DEPRECATION")
 class MediaCategoryTest {
     @Test
     fun stableIdsRoundTrip() {
@@ -41,6 +42,12 @@ class MediaCategoryTest {
         assertNull(MediaCategory.fromId("Unflagged"))
         assertNull(MediaCategory.fromId("sensitive "))
         assertNull(MediaCategory.fromId(""))
+    }
+
+    @Test
+    fun contentOnlyCategoryIdsRemainReserved() {
+        assertEquals(MediaCategory.Screenshots, MediaCategory.fromId("screenshots"))
+        assertEquals(MediaCategory.ChatImages, MediaCategory.fromId("chat_images"))
     }
 
     @Test
