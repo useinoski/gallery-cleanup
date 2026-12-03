@@ -144,6 +144,104 @@ class TrashCoordinatorTest {
         assertEquals(0, h.allTrashed)
     }
 
+    @Test
+    fun missingMiddleUriIsSkippedAndNeverMarked() = runTest {
+        val h = Harness(gone = mutableSetOf("uri-1"))
+        h.coordinator.start(items(3))
+        assertEquals(listOf(listOf("uri-0", "uri-2")), h.requests)
+        h.launchNext()
+        h.coordinator.onResult(true)
+        assertEquals(listOf(listOf(MediaKey(MediaType.Image, 0), MediaKey(MediaType.Image, 2))), h.decisions.trashed)
+        assertEquals(0, h.failed)
+        assertEquals(1, h.allTrashed)
+    }
+
+    @Test
+    fun allGoneSkipsDialogMarksNothingButClearsSelection() {
+        val h = Harness(gone = mutableSetOf("uri-0", "uri-1"))
+        h.coordinator.start(items(2))
+        assertTrue(h.requests.isEmpty())
+        assertNull(h.coordinator.launch.value)
+        assertEquals(1, h.allTrashed)
+        assertEquals(0, h.failed)
+        assertTrue(h.decisions.trashed.isEmpty())
+        assertFalse(h.coordinator.active.value)
+    }
+
+    @Test
+    fun emptyStartNeverCallsOnAllTrashed() {
+        val h = Harness()
+        h.coordinator.start(emptyList())
+        assertEquals(0, h.allTrashed)
+    }
+
+    @Test
+    fun illegalArgumentRetriesOnceWithoutTheStaleUri() = runTest {
+        lateinit var h: Harness
+        h = Harness(illegalOn = setOf(0), onIllegal = { h.gone += "uri-1" })
+        h.coordinator.start(items(3))
+        assertEquals(listOf(listOf("uri-0", "uri-1", "uri-2"), listOf("uri-0", "uri-2")), h.requests)
+        h.launchNext()
+        h.coordinator.onResult(true)
+        assertEquals(listOf(listOf(MediaKey(MediaType.Image, 0), MediaKey(MediaType.Image, 2))), h.decisions.trashed)
+        assertEquals(0, h.failed)
+    }
+
+    @Test
+    fun illegalArgumentTwiceFailsWithNothingMarked() = runTest {
+        val h = Harness(illegalOn = setOf(0, 1))
+        h.coordinator.start(items(2))
+        assertEquals(2, h.requests.size)
+        assertEquals(1, h.failed)
+        assertEquals(0, h.allTrashed)
+        assertTrue(h.decisions.trashed.isEmpty())
+        assertNull(h.coordinator.launch.value)
+    }
+
+    @Test
+    fun restoredCurrentMakesChainActiveAndIgnoresStart() {
+        val h = Harness(restored = TrashProgress(current = keys(1, 2), remaining = keys(2, 3)))
+        assertTrue(h.coordinator.active.value)
+
+        h.coordinator.start(items(3))
+
+        assertNull(h.coordinator.launch.value)
+        assertTrue(h.requests.isEmpty())
+    }
+
+    @Test
+    fun okWaitsForGridBeforeResolvingRemaining() = runTest {
+        var gridReady = false
+        var waited = false
+        val h = Harness(
+            restored = TrashProgress(current = keys(1, 2), remaining = keys(2, 3)),
+            uriFor = { key -> if (gridReady) "uri-${key.id}" else null },
+            awaitGrid = { waited = true; gridReady = true },
+        )
+
+        h.coordinator.onResult(true)
+
+        assertTrue(waited)
+        assertEquals(listOf(keys(1, 2)), h.decisions.trashed)
+        assertEquals(listOf(listOf("uri-2")), h.requests)
+        assertEquals(0, h.allTrashed)
+    }
+
+    @Test
+    fun cancelDoesNotWaitForGrid() = runTest {
+        var waited = false
+        val h = Harness(
+            restored = TrashProgress(current = keys(1, 2), remaining = keys(2, 3)),
+            awaitGrid = { waited = true },
+        )
+
+        h.coordinator.onResult(false)
+
+        assertFalse(waited)
+        assertFalse(h.coordinator.active.value)
+        assertEquals(0, h.allTrashed)
+    }
+
     private fun items(n: Int) = (0 until n).map { i -> TrashItem(MediaKey(MediaType.Image, i.toLong()), "uri-$i") }
 
     private fun keys(from: Int, to: Int) = (from until to).map { MediaKey(MediaType.Image, it.toLong()) }
@@ -166,6 +264,12 @@ class TrashCoordinatorTest {
         restored: TrashProgress? = null,
         maxBatch: Int = MAX_TRASH_BATCH,
         uriFor: (MediaKey) -> String? = { null },
+        val gone: MutableSet<String> = mutableSetOf(),
+        /** Throws IllegalArgumentException on these 0-based create() calls. */
+        val illegalOn: Set<Int> = emptySet(),
+        /** Runs when create() throws IllegalArgumentException, e.g. to make a URI vanish. */
+        val onIllegal: () -> Unit = {},
+        awaitGrid: suspend () -> Unit = {},
     ) {
         val requests = mutableListOf<List<String>>()
         val decisions = Decisions(markError)
@@ -176,6 +280,10 @@ class TrashCoordinatorTest {
             factory = TrashRequestFactory<String> { uris ->
                 val index = requests.size
                 requests += uris
+                if (index in illegalOn) {
+                    onIllegal()
+                    throw IllegalArgumentException("stale")
+                }
                 if (index == failOnRequest) throw SecurityException("denied")
                 "r$index"
             },
@@ -185,6 +293,8 @@ class TrashCoordinatorTest {
             restored = restored,
             uriFor = uriFor,
             maxBatch = maxBatch,
+            exists = UriExists { uri -> uri !in gone },
+            awaitGrid = awaitGrid,
         )
 
         /** What the composable does: read the request, then acknowledge it. */

@@ -343,6 +343,30 @@ class ItemCategoryDaoTest {
         assertEquals(ScanCategory.Immodest, database.scanResultDao().find(21, MediaType.Image)!!.category)
     }
 
+    @Test
+    fun twoCategoryItemLeavesBothListsWhenTrashedAndKeptNeverAppears() = runBlocking {
+        val pendingKey = MediaKey(MediaType.Image, 10)
+        val keptKey = MediaKey(MediaType.Image, 11)
+        val both = setOf(MediaCategory.Sensitive, MediaCategory.People)
+        store.upsert(
+            listOf(
+                sample(id = 10, category = ScanCategory.Sensitive),
+                sample(id = 11, category = ScanCategory.Sensitive),
+            ),
+        )
+        store.replaceCategories(pendingKey, both)
+        store.replaceCategories(keptKey, both)
+        store.markKept(listOf(keptKey))
+
+        assertEquals(listOf(10L), pendingIds(MediaCategory.Sensitive))
+        assertEquals(listOf(10L), pendingIds(MediaCategory.People))
+
+        store.markTrashed(listOf(pendingKey))
+
+        assertTrue(pendingIds(MediaCategory.Sensitive).isEmpty())
+        assertTrue(pendingIds(MediaCategory.People).isEmpty())
+    }
+
     private suspend fun pendingIds(category: MediaCategory): List<Long> {
         return categories.observePending(
             category = category,

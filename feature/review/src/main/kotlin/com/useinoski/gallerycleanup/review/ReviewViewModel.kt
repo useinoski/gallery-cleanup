@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -101,6 +102,7 @@ internal class ReviewViewModel(
     pending: Flow<List<ScanResult>>,
     private val decisions: ReviewDecisions,
     trashRequests: TrashRequestFactory<IntentSender>,
+    uriExists: UriExists = UriExists { true },
     private val savedState: SavedStateHandle = SavedStateHandle(),
     started: SharingStarted = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
 ) : ViewModel() {
@@ -131,6 +133,8 @@ internal class ReviewViewModel(
         onProgress = ::saveTrashProgress,
         restored = readTrashProgress(),
         uriFor = ::uriForKey,
+        exists = uriExists,
+        awaitGrid = { uiState.first { it !is ReviewUiState.Loading } },
     )
 
     /** The next system trash dialog to show, or null. See [TrashCoordinator.launch]. */
@@ -329,6 +333,7 @@ internal fun reviewViewModelFactory(
     pending: Flow<List<ScanResult>>,
     decisions: ReviewDecisions,
     trashRequests: TrashRequestFactory<IntentSender>,
+    uriExists: UriExists,
 ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         if (modelClass.isAssignableFrom(ReviewViewModel::class.java)) {
@@ -338,6 +343,7 @@ internal fun reviewViewModelFactory(
                 pending = pending,
                 decisions = decisions,
                 trashRequests = trashRequests,
+                uriExists = uriExists,
                 // createSavedStateHandle reads the Activity's SavedStateRegistry
                 // out of [extras]. The compose viewModel() call puts that
                 // registry there. A Java factory would take the same registry

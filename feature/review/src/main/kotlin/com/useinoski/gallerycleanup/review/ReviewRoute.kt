@@ -125,9 +125,25 @@ private fun ReviewRouteBody(
             MediaStore.createTrashRequest(appContext.contentResolver, uris.map(Uri::parse), true).intentSender
         }
     }
+    // Real check: ask the ContentResolver whether the row is still there. A
+    // query that throws (e.g. SecurityException) counts as "still present", so
+    // a file that may exist is never skipped; the trash request or the error
+    // snackbar then deals with it.
+    val uriExists = remember(appContext) {
+        UriExists { uri ->
+            try {
+                appContext.contentResolver
+                    .query(Uri.parse(uri), arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                    ?.use { cursor -> cursor.moveToFirst() }
+                    ?: true // null cursor: provider could not answer, assume present
+            } catch (_: Exception) {
+                true
+            }
+        }
+    }
     val viewModel: ReviewViewModel = viewModel(
         key = "review-${reviewCategory.key}",
-        factory = reviewViewModelFactory(reviewCategory, pending, decisions, trashRequests),
+        factory = reviewViewModelFactory(reviewCategory, pending, decisions, trashRequests, uriExists),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val storedSelection by viewModel.selection.collectAsStateWithLifecycle()
