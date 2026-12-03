@@ -287,6 +287,41 @@ class RoomScanResultStoreTest {
     }
 
     @Test
+    fun restoreTrashedOnlyResetsMatchingTrashedRows() = runBlocking {
+        val restored = sample(id = 1)
+        val kept = sample(id = 2)
+        val pending = sample(id = 3)
+        val stillTrashed = sample(id = 1, type = MediaType.Video)
+        val unknown = MediaKey(MediaType.Image, 99)
+        store.upsert(listOf(restored, kept, pending, stillTrashed))
+        store.markKept(listOf(kept.key))
+        store.markTrashed(listOf(restored.key, stillTrashed.key))
+
+        store.restoreTrashed(emptyList())
+        assertEquals(ReviewStatus.Trashed, dao.find(1, MediaType.Image)?.reviewStatus)
+
+        store.restoreTrashed(listOf(restored.key, kept.key, pending.key, unknown))
+
+        assertEquals(ReviewStatus.Pending, dao.find(1, MediaType.Image)?.reviewStatus)
+        assertEquals(ReviewStatus.Kept, dao.find(2, MediaType.Image)?.reviewStatus)
+        assertEquals(ReviewStatus.Pending, dao.find(3, MediaType.Image)?.reviewStatus)
+        assertEquals(ReviewStatus.Trashed, dao.find(1, MediaType.Video)?.reviewStatus)
+        assertNull(dao.find(unknown.id, unknown.type))
+    }
+
+    @Test
+    fun restoreTrashedHandlesMoreThanOneSqlChunk() = runBlocking {
+        val rows = (1L..501L).map { id -> sample(id = id, category = ScanCategory.Screenshot) }
+        val keys = rows.map { it.key }
+        store.upsert(rows)
+        store.markTrashed(keys)
+
+        store.restoreTrashed(keys)
+
+        assertEquals(keys.toSet(), store.observePending(ScanCategory.Screenshot).first().map { it.key }.toSet())
+    }
+
+    @Test
     fun batchesLargerThanOneSqlChunkRoundTrip() = runBlocking {
         val rows = (1..501).map { id ->
             sample(

@@ -97,7 +97,7 @@ abstract class ItemCategoryDao {
     ): Flow<List<ScanResultEntity>>
 
     /**
-     * Dev 2: Counts matching rows by stored category ID in a single query
+     * Counts matching rows by stored category ID in a single query
      * across all categories. It applies the same review status, analysis
      * outcome, and present-file filters as [observePending] without changing
      * that query.

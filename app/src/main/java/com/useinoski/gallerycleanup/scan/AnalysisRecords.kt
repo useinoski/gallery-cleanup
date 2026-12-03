@@ -13,6 +13,8 @@ import com.useinoski.gallerycleanup.model.MediaKey
  * This interface exists so a JVM test can pass a fake without Room.
  */
 internal interface AnalysisRecords {
+    suspend fun restoreTrashed(keys: Collection<MediaKey>)
+
     suspend fun keptKeys(): Set<MediaKey>
 
     suspend fun upsert(results: List<ScanResult>)

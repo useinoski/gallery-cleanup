@@ -244,7 +244,7 @@ class RoomScanResultStore internal constructor(
     }
 
     /**
-     * Dev 2: Returns a pending count for each [MediaCategory], using zero
+     * Returns a pending count for each [MediaCategory], using zero
      * when no rows qualify. It uses the same filter as [observePending] so
      * each Home tile shows the count for its list. It excludes kept, trashed,
      * failed, and removed rows and skips unrecognized stored category IDs.
@@ -309,6 +309,21 @@ class RoomScanResultStore internal constructor(
      */
     suspend fun markTrashed(keys: Collection<MediaKey>) {
         updateStatus(keys, ReviewStatus.Trashed)
+    }
+
+    /**
+     * Call for keys returned by a normal MediaStore scan. A trashed row goes
+     * back to pending when its file reappears. Kept and pending rows are untouched.
+     */
+    suspend fun restoreTrashed(keys: Collection<MediaKey>) {
+        if (keys.isEmpty()) return
+        database.withTransaction {
+            keys.groupBy { key -> key.type }.forEach { (type, grouped) ->
+                grouped.map { key -> key.id }.distinct().chunked(ID_CHUNK).forEach { ids ->
+                    results.restoreTrashed(type, ids, trashed = ReviewStatus.Trashed, pending = ReviewStatus.Pending)
+                }
+            }
+        }
     }
 
     /** Puts these items back to pending. Missing keys are ignored. */

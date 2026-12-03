@@ -167,6 +167,8 @@ class DetectionBatchCategoriesTest {
         val upserted = CompletableDeferred<Unit>()
         val finishUpsert = CompletableDeferred<Unit>()
         val records = object : AnalysisRecords by analysis {
+            override suspend fun restoreTrashed(keys: Collection<MediaKey>) = analysis.restoreTrashed(keys)
+
             override suspend fun upsert(results: List<ScanResult>) {
                 analysis.upsert(results)
                 upserted.complete(Unit)

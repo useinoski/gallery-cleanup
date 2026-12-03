@@ -24,11 +24,11 @@ import com.useinoski.gallerycleanup.media.ScanPageRequest
 import com.useinoski.gallerycleanup.media.ScannedRow
 import com.useinoski.gallerycleanup.media.VolumeStamp
 import com.useinoski.gallerycleanup.media.VolumeStamps
-import com.useinoski.gallerycleanup.model.InMemoryScanStore
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
+import com.useinoski.gallerycleanup.model.ScanStore
 
 internal val TEST_MODEL_VERSIONS: Set<String> = setOf(
     FlagPolicy.NONE,
@@ -93,6 +93,8 @@ internal class FakeAnalysisRecords : AnalysisRecords {
             kept = kept,
         )
     }
+
+    override suspend fun restoreTrashed(keys: Collection<MediaKey>) = Unit
 
     override suspend fun keptKeys(): Set<MediaKey> {
         return rows.filterValues { row -> row.kept }.keys
@@ -243,7 +245,7 @@ internal fun scannedRow(
 
 internal fun testScanner(
     library: MediaRepository,
-    store: InMemoryScanStore,
+    store: ScanStore,
     observer: ScanBatchObserver = ScanBatchObserver.NONE,
     readable: suspend () -> ReadableMedia = { ReadableMedia(images = true, videos = false, audio = false) },
     batchSize: Int = 10,
