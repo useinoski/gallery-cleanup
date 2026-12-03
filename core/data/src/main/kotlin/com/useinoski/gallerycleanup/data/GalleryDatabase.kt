@@ -14,7 +14,9 @@ import androidx.room.TypeConverters
  * [TypeProgressEntity]) through [MIGRATION_1_2] and does not rewrite
  * `scan_results`. Version 3 adds `scan_results.analysis_outcome` and
  * `failure_count` through [MIGRATION_2_3]. Version 4 adds [ItemCategoryEntity]
- * through [MIGRATION_3_4] and does not rewrite `scan_results`. Do not turn on
+ * through [MIGRATION_3_4] and does not rewrite `scan_results`. Version 5 is
+ * [MIGRATION_4_5]: the same tables, minus the screenshot and chat-image
+ * `item_category` rows. Do not turn on
  * destructive migration: a schema change has to keep rows the user has marked
  * kept.
  *
@@ -33,7 +35,7 @@ import androidx.room.TypeConverters
         TypeProgressEntity::class,
         ItemCategoryEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(MediaCategoryConverter::class)
@@ -62,7 +64,7 @@ abstract class GalleryDatabase : RoomDatabase() {
                         context.applicationContext,
                         GalleryDatabase::class.java,
                         NAME,
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                         .build()
                         .also { created -> instance = created }
                 }

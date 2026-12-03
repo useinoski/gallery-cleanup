@@ -105,7 +105,7 @@ class Migration3To4Test {
             ApplicationProvider.getApplicationContext(),
             GalleryDatabase::class.java,
             DB_NAME,
-        ).allowMainThreadQueries().build()
+        ).addMigrations(MIGRATION_4_5).allowMainThreadQueries().build()
         try {
             runBlocking {
                 val dao = room.itemCategoryDao()

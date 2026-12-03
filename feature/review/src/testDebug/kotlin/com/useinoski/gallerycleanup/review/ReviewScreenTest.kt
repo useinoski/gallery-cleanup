@@ -65,7 +65,7 @@ class ReviewScreenTest {
     @Test
     fun sensitiveItemsAreBlurredAndPlainItemsAreNot() {
         show(
-            category = MediaCategory.Screenshots,
+            category = MediaCategory.People,
             items = listOf(
                 item(id = 1, uri = "content://sensitive", sensitive = true),
                 item(id = 2, uri = "content://plain", sensitive = false),
@@ -74,7 +74,7 @@ class ReviewScreenTest {
         )
         compose.onNodeWithTag("review-item-Image-1").assert(privacy(ThumbnailPrivacy.Blurred))
         compose.onNodeWithTag("review-item-Image-2").assert(privacy(ThumbnailPrivacy.Clear))
-        compose.onNodeWithText("Screenshots · 2").assertIsDisplayed()
+        compose.onNodeWithText("People · 2").assertIsDisplayed()
     }
 
     @Test
@@ -94,7 +94,7 @@ class ReviewScreenTest {
     @Test
     fun aPlainItemWithNoThumbnailShowsTheBrokenImageIcon() {
         show(
-            category = MediaCategory.Screenshots,
+            category = MediaCategory.People,
             items = listOf(
                 item(id = 3, uri = "content://plain-missing", sensitive = false),
                 item(id = 4, uri = "content://sensitive-missing", sensitive = true),
@@ -160,7 +160,7 @@ class ReviewScreenTest {
         compose.setContent {
             dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             ReviewRoute(
-                category = MediaCategory.Screenshots,
+                category = MediaCategory.People,
                 onBack = { backed = true },
             )
         }
@@ -211,7 +211,6 @@ class ReviewScreenTest {
         val cases = listOf(
             MediaCategory.Sensitive to ThumbnailPrivacy.Blurred,
             MediaCategory.Immodest to ThumbnailPrivacy.Blurred,
-            MediaCategory.Screenshots to ThumbnailPrivacy.Clear,
             MediaCategory.People to ThumbnailPrivacy.Clear,
             MediaCategory.Videos to ThumbnailPrivacy.Clear,
         ).flatMap { (category, expected) ->
@@ -320,7 +319,7 @@ class ReviewScreenTest {
         compose.setContent {
             MaterialTheme {
                 ReviewScreen(
-                    category = MediaCategory.Screenshots.toReviewCategory(),
+                    category = MediaCategory.People.toReviewCategory(),
                     state = ReviewUiState.Empty,
                     onBack = {},
                     thumbnails = ThumbnailLoader { _, _ -> bitmap },
