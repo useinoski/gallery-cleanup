@@ -27,8 +27,11 @@ import kotlinx.coroutines.flow.map
  *
  * The review API is not part of [ScanStore]. It uses `scan_results`:
  * [upsert], [recordFailure], [markKept], [markTrashed], [markPending],
- * [remove], [resetReviewed], [keptKeys], [keysNeedingRescan],
- * [observePending], and [observePendingCounts]. [replaceCategories] writes
+ * [remove], [resetReviewed], [keptKeys], and [keysNeedingRescan], along with
+ * the pending review flows [observePending], [observePendingCounts], and
+ * [observePendingMediaCategoryCounts].
+ *
+ * [replaceCategories] writes
  * the [MediaCategory] set for one item in `item_category`. An empty set
  * deletes those rows and leaves the review row as it is. [upsert] stores
  * [ReviewStatus.Pending] and [AnalysisOutcome.Scored] for a new or pending
@@ -238,6 +241,26 @@ class RoomScanResultStore internal constructor(
             status = ReviewStatus.Pending,
             failedOutcome = AnalysisOutcome.Failed,
         ).map { rows -> rows.map(ScanResultEntity::toResult) }
+    }
+
+    /**
+     * Dev 2: Returns a pending count for each [MediaCategory], using zero
+     * when no rows qualify. It uses the same filter as [observePending] so
+     * each Home tile shows the count for its list. It excludes kept, trashed,
+     * failed, and removed rows and skips unrecognized stored category IDs.
+     * The flow emits again when Room detects a change to `item_category`,
+     * `scan_results`, or `media_item`.
+     */
+    fun observePendingMediaCategoryCounts(): Flow<Map<MediaCategory, Int>> {
+        return itemCategories.observePendingCounts(
+            status = ReviewStatus.Pending,
+            failedOutcome = AnalysisOutcome.Failed,
+        ).map { rows ->
+            val found = rows.mapNotNull { row ->
+                MediaCategory.fromId(row.categoryId)?.let { category -> category to row.count }
+            }.toMap()
+            MediaCategory.entries.associateWith { category -> found[category] ?: 0 }
+        }
     }
 
     /**
