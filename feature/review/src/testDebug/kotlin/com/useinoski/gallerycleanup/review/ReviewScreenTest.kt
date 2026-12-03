@@ -294,6 +294,27 @@ class ReviewScreenTest {
     }
 
     @Test
+    fun trashButtonSitsBesideKeepAndCallsOnTrash() {
+        var trashed = false
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.Screenshots.toReviewCategory(),
+                    state = ReviewUiState.Items(listOf(item(id = 1, uri = "content://x", sensitive = false))),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    sdkInt = 34,
+                    selectedKeys = setOf("Image:1"),
+                    onTrash = { trashed = true },
+                )
+            }
+        }
+        compose.onNodeWithText("Keep").assertIsDisplayed()
+        compose.onNodeWithText("Trash").assertIsDisplayed().performClick()
+        assertTrue(trashed)
+    }
+
+    @Test
     fun keptSnackbarOffersUndo() {
         var undone = false
         compose.setContent {

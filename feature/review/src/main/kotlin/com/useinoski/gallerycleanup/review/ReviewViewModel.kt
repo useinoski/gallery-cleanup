@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.review
 
+import android.content.IntentSender
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,13 +15,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Keep and undo. [RoomScanResultStore][com.useinoski.gallerycleanup.data.RoomScanResultStore]
- * implements both. This screen does not trash and does not delete.
+ * Keep, undo and trash bookkeeping. [RoomScanResultStore][com.useinoski.gallerycleanup.data.RoomScanResultStore]
+ * implements all of them. This screen never deletes a file: [markTrashed] is
+ * called only after the system's own trash dialog returned OK.
  *
  * [markKept] and [markPending] each run as one Room transaction: the store
  * wraps the chunked updates in `withTransaction`. A `@Transaction` DAO method
@@ -31,6 +34,7 @@ import kotlinx.coroutines.launch
 internal interface ReviewDecisions {
     suspend fun markKept(keys: Collection<MediaKey>)
     suspend fun markPending(keys: Collection<MediaKey>)
+    suspend fun markTrashed(keys: Collection<MediaKey>)
 }
 
 /**
@@ -50,6 +54,12 @@ internal sealed interface ReviewNotice {
 
     /** [ReviewDecisions.markPending] threw. Those rows are still kept. */
     data object UndoFailed : ReviewNotice
+
+    /**
+     * Building the trash request, or [ReviewDecisions.markTrashed], threw.
+     * The selection stays and the chain of batches stopped.
+     */
+    data object TrashFailed : ReviewNotice
 }
 
 /**
@@ -79,11 +89,20 @@ internal sealed interface ReviewNotice {
  * used here so selection can be tested without a screen.
  *
  * [keepSelected] writes [ReviewDecisions.markKept] and does not delete.
+ *
+ * [trashSelected] hands the selection to a [TrashCoordinator]. It publishes
+ * [trashLaunch], the screen launches that system dialog once and calls
+ * [onTrashLaunched], and the dialog's result comes back through
+ * [onTrashResult]. The in-flight batches are kept in [savedState] as
+ * `ArrayList<String>` of stable keys, so a result delivered after process
+ * death still marks the right rows.
  */
 internal class ReviewViewModel(
     private val category: ReviewCategory,
     pending: Flow<List<ScanResult>>,
     private val decisions: ReviewDecisions,
+    trashRequests: TrashRequestFactory<IntentSender>,
+    uriExists: UriExists = UriExists { true },
     private val savedState: SavedStateHandle = SavedStateHandle(),
     started: SharingStarted = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
 ) : ViewModel() {
@@ -105,6 +124,24 @@ internal class ReviewViewModel(
     val keepNotice: StateFlow<ReviewNotice?> = _keepNotice.asStateFlow()
 
     private var keepInFlight = false
+
+    private val trash = TrashCoordinator(
+        factory = trashRequests,
+        decisions = decisions,
+        onAllTrashed = { write(emptySet()) },
+        onFailed = { _keepNotice.value = ReviewNotice.TrashFailed },
+        onProgress = ::saveTrashProgress,
+        restored = readTrashProgress(),
+        uriFor = ::uriForKey,
+        exists = uriExists,
+        awaitGrid = { uiState.first { it !is ReviewUiState.Loading } },
+    )
+
+    /** The next system trash dialog to show, or null. See [TrashCoordinator.launch]. */
+    val trashLaunch: StateFlow<TrashLaunch<IntentSender>?> = trash.launch
+
+    /** True while a trash chain runs. The screen disables Keep and Trash. */
+    val trashRunning: StateFlow<Boolean> = trash.active
 
     /** Long-press. Adds [item] and enters selection. Does not toggle it off. */
     fun startSelection(item: ReviewItem) {
@@ -150,7 +187,7 @@ internal class ReviewViewModel(
      * shows [ReviewNotice.KeepFailed] instead of "N kept".
      */
     fun keepSelected() {
-        if (keepInFlight) return
+        if (keepInFlight || trash.active.value) return
         val keys = selectedMediaKeys()
         if (keys.isEmpty()) return
         keepInFlight = true
@@ -171,6 +208,50 @@ internal class ReviewViewModel(
                 keepInFlight = false
             }
         }
+    }
+
+    /**
+     * Asks the system to move the visible selection to trash, in batches of
+     * [MAX_TRASH_BATCH]. Nothing is marked until the system returns OK for a
+     * batch. Cancel keeps the selection; so does a failure, which also shows
+     * [ReviewNotice.TrashFailed]. The selection is cleared only after the
+     * last batch succeeded.
+     */
+    fun trashSelected() {
+        if (keepInFlight || trash.active.value) return
+        val selected = visibleNow()
+        val items = (uiState.value as? ReviewUiState.Items)?.items.orEmpty()
+            .filter { item -> item.stableKey in selected }
+            .map { item -> TrashItem(MediaKey(item.mediaType, item.id), item.contentUri) }
+        trash.start(items)
+    }
+
+    /** The screen launched batch [id]; clear it so it is never launched twice. */
+    fun onTrashLaunched(id: Int) {
+        trash.acknowledge(id)
+    }
+
+    /** The system dialog returned. [ok] is `resultCode == Activity.RESULT_OK`. */
+    fun onTrashResult(ok: Boolean) {
+        viewModelScope.launch { trash.onResult(ok) }
+    }
+
+    private fun saveTrashProgress(progress: TrashProgress?) {
+        savedState[TRASH_CURRENT] = progress?.current?.mapTo(ArrayList()) { it.toStableKey() }
+        savedState[TRASH_REMAINING] = progress?.remaining?.mapTo(ArrayList()) { it.toStableKey() }
+    }
+
+    private fun readTrashProgress(): TrashProgress? {
+        val current = savedState.get<ArrayList<String>>(TRASH_CURRENT)?.mapNotNull(::parseStableKey)
+        if (current.isNullOrEmpty()) return null
+        val remaining = savedState.get<ArrayList<String>>(TRASH_REMAINING)?.mapNotNull(::parseStableKey)
+        return TrashProgress(current, remaining.orEmpty())
+    }
+
+    /** After a restore the URIs are gone; read them from the grid by key. */
+    private fun uriForKey(key: MediaKey): String? {
+        val items = (uiState.value as? ReviewUiState.Items)?.items ?: return null
+        return items.firstOrNull { it.mediaType == key.type && it.id == key.id }?.contentUri
     }
 
     /**
@@ -228,6 +309,8 @@ internal class ReviewViewModel(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val SELECTED_KEYS = "review.selectedKeys"
+        const val TRASH_CURRENT = "review.trashCurrent"
+        const val TRASH_REMAINING = "review.trashRemaining"
     }
 }
 
@@ -249,6 +332,8 @@ internal fun reviewViewModelFactory(
     category: ReviewCategory,
     pending: Flow<List<ScanResult>>,
     decisions: ReviewDecisions,
+    trashRequests: TrashRequestFactory<IntentSender>,
+    uriExists: UriExists,
 ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         if (modelClass.isAssignableFrom(ReviewViewModel::class.java)) {
@@ -257,6 +342,8 @@ internal fun reviewViewModelFactory(
                 category = category,
                 pending = pending,
                 decisions = decisions,
+                trashRequests = trashRequests,
+                uriExists = uriExists,
                 // createSavedStateHandle reads the Activity's SavedStateRegistry
                 // out of [extras]. The compose viewModel() call puts that
                 // registry there. A Java factory would take the same registry

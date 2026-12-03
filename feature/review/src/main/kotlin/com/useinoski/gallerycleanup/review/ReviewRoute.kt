@@ -3,11 +3,17 @@ package com.useinoski.gallerycleanup.review
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
+import android.provider.MediaStore
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -29,8 +35,9 @@ import kotlinx.coroutines.flow.Flow
  * "clean": the scanner has to write those rows (see the module README).
  *
  * The grid, the ViewModel, and the thumbnail loader stay inside this module.
- * Keep writes [RoomScanResultStore.markKept]. Nothing here trashes a row or
- * deletes a file.
+ * Keep writes [RoomScanResultStore.markKept]. Trash asks the system with
+ * `MediaStore.createTrashRequest` and marks rows only after the user agreed.
+ * Nothing here deletes a file directly.
  *
  * [onBack] is the caller's job. The first back while something is selected
  * clears that selection. The next back calls [onBack].
@@ -113,13 +120,46 @@ private fun ReviewRouteBody(
     SecureReviewWindow()
     val appContext = LocalContext.current.applicationContext
     val decisions = remember(store) { StoreReviewDecisions(store) }
+    val trashRequests = remember(appContext) {
+        TrashRequestFactory { uris ->
+            MediaStore.createTrashRequest(appContext.contentResolver, uris.map(Uri::parse), true).intentSender
+        }
+    }
+    // Real check: ask the ContentResolver whether the row is still there. A
+    // query that throws (e.g. SecurityException) counts as "still present", so
+    // a file that may exist is never skipped; the trash request or the error
+    // snackbar then deals with it.
+    val uriExists = remember(appContext) {
+        UriExists { uri ->
+            try {
+                appContext.contentResolver
+                    .query(Uri.parse(uri), arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                    ?.use { cursor -> cursor.moveToFirst() }
+                    ?: true // null cursor: provider could not answer, assume present
+            } catch (_: Exception) {
+                true
+            }
+        }
+    }
     val viewModel: ReviewViewModel = viewModel(
         key = "review-${reviewCategory.key}",
-        factory = reviewViewModelFactory(reviewCategory, pending, decisions),
+        factory = reviewViewModelFactory(reviewCategory, pending, decisions, trashRequests, uriExists),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val storedSelection by viewModel.selection.collectAsStateWithLifecycle()
     val notice by viewModel.keepNotice.collectAsStateWithLifecycle()
+    val trashRunning by viewModel.trashRunning.collectAsStateWithLifecycle()
+    val trashLaunch by viewModel.trashLaunch.collectAsStateWithLifecycle()
+    // The system dialog's result comes back here. Any code other than
+    // RESULT_OK (cancel included) changes nothing.
+    val trashLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> viewModel.onTrashResult(result.resultCode == Activity.RESULT_OK) }
+    LaunchedEffect(trashLaunch) {
+        val launch = trashLaunch ?: return@LaunchedEffect
+        trashLauncher.launch(IntentSenderRequest.Builder(launch.request).build())
+        viewModel.onTrashLaunched(launch.id)
+    }
     val selectedKeys = visibleSelection(state, storedSelection)
     // The review screen is not its own activity. The system back gesture and
     // the on-screen Back button both call this. Selection is cleared first.
@@ -141,6 +181,8 @@ private fun ReviewRouteBody(
         onSelectAll = viewModel::selectAll,
         onClearSelection = viewModel::clearSelection,
         onKeep = viewModel::keepSelected,
+        onTrash = viewModel::trashSelected,
+        actionsEnabled = !trashRunning,
         keepNotice = notice,
         onUndoKeep = viewModel::undoKeep,
         onDismissKeepNotice = viewModel::dismissKeepNotice,
@@ -182,7 +224,7 @@ private fun Context.findHostActivity(): Activity? {
     return null
 }
 
-/** [RoomScanResultStore.markKept] and [RoomScanResultStore.markPending]. */
+/** [RoomScanResultStore.markKept], [markPending][RoomScanResultStore.markPending] and [markTrashed][RoomScanResultStore.markTrashed]. */
 private class StoreReviewDecisions(
     private val store: RoomScanResultStore,
 ) : ReviewDecisions {
@@ -192,5 +234,9 @@ private class StoreReviewDecisions(
 
     override suspend fun markPending(keys: Collection<MediaKey>) {
         store.markPending(keys)
+    }
+
+    override suspend fun markTrashed(keys: Collection<MediaKey>) {
+        store.markTrashed(keys)
     }
 }

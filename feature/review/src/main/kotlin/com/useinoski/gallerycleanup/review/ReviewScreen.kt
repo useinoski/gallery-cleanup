@@ -68,6 +68,8 @@ internal fun ReviewScreen(
     onSelectAll: () -> Unit = {},
     onClearSelection: () -> Unit = {},
     onKeep: () -> Unit = {},
+    onTrash: () -> Unit = {},
+    actionsEnabled: Boolean = true,
     keepNotice: ReviewNotice? = null,
     onUndoKeep: () -> Unit = {},
     onDismissKeepNotice: () -> Unit = {},
@@ -108,6 +110,8 @@ internal fun ReviewScreen(
                         onSelectAll = onSelectAll,
                         onClearSelection = onClearSelection,
                         onKeep = onKeep,
+                        onTrash = onTrash,
+                        enabled = actionsEnabled,
                     )
                 }
             }
@@ -172,6 +176,8 @@ private fun SelectionActions(
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onKeep: () -> Unit,
+    onTrash: () -> Unit,
+    enabled: Boolean,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
@@ -185,7 +191,10 @@ private fun SelectionActions(
             TextButton(onClick = onClearSelection) {
                 Text(stringResource(R.string.review_clear))
             }
-            Button(onClick = onKeep) {
+            TextButton(onClick = onTrash, enabled = enabled) {
+                Text(stringResource(R.string.review_trash))
+            }
+            Button(onClick = onKeep, enabled = enabled) {
                 Text(stringResource(R.string.review_keep))
             }
         }
@@ -214,6 +223,7 @@ private fun KeepSnackbar(
         is ReviewNotice.Kept -> stringResource(R.string.review_kept, notice.count)
         ReviewNotice.KeepFailed -> stringResource(R.string.review_keep_failed)
         ReviewNotice.UndoFailed -> stringResource(R.string.review_undo_failed)
+        ReviewNotice.TrashFailed -> stringResource(R.string.review_trash_failed)
         null -> null
     }
     val undo = stringResource(R.string.review_undo)

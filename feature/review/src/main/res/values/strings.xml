@@ -15,6 +15,8 @@
     <string name="review_select_all">Select all</string>
     <string name="review_clear">Clear</string>
     <string name="review_keep">Keep</string>
+    <string name="review_trash">Trash</string>
+    <string name="review_trash_failed">Couldn\'t move items to trash. Try again.</string>
     <string name="review_kept">%1$,d kept</string>
     <string name="review_undo">Undo</string>
     <string name="review_keep_failed">Couldn\'t keep items. Try again.</string>
