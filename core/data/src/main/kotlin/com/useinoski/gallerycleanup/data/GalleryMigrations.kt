@@ -129,7 +129,10 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
  *
  * Backfill reads the single `scan_results.category` value:
  *
- * - `Sensitive` and `Immodest` → `sensitive`
+ * - `Sensitive` → `sensitive`
+ * - `Immodest` → `immodest` ([IMMODEST_CATEGORY_ID]). PR #19 adds
+ *   `MediaCategory.Immodest` with that id. This module does not declare the
+ *   constant, so a read skips the row until that enum exists.
  * - `Screenshot` → `screenshots`
  * - `People` → `people`
  * - `Video` → `videos`
@@ -169,7 +172,15 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
 }
 
 /**
- * Maps each stored [ScanCategory] name onto a [MediaCategory.id].
+ * Id string for immodest photos. PR #19 adds `MediaCategory.Immodest` with
+ * this id. The constant is not in `:core:model` on this branch, so the
+ * migration writes the literal. `Sensitive` is the only row that becomes
+ * `sensitive`.
+ */
+internal const val IMMODEST_CATEGORY_ID: String = "immodest"
+
+/**
+ * Maps each stored [ScanCategory] name onto a category id.
  *
  * `Audio` and `Unflagged` are absent on purpose. The `WHERE` list is what
  * keeps those rows out. A `CASE` without a match would insert NULL into
@@ -183,7 +194,7 @@ private fun categoryBackfillSql(): String {
         SELECT `media_store_id`, `media_type`,
             CASE `category`
                 WHEN '${stored(ScanCategory.Sensitive)}' THEN '${id(MediaCategory.Sensitive)}'
-                WHEN '${stored(ScanCategory.Immodest)}' THEN '${id(MediaCategory.Sensitive)}'
+                WHEN '${stored(ScanCategory.Immodest)}' THEN '$IMMODEST_CATEGORY_ID'
                 WHEN '${stored(ScanCategory.Screenshot)}' THEN '${id(MediaCategory.Screenshots)}'
                 WHEN '${stored(ScanCategory.People)}' THEN '${id(MediaCategory.People)}'
                 WHEN '${stored(ScanCategory.Video)}' THEN '${id(MediaCategory.Videos)}'

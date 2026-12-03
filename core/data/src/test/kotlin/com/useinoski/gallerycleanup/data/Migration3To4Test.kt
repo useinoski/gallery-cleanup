@@ -66,9 +66,16 @@ class Migration3To4Test {
 
             val writtenIds = db.stringSet("SELECT DISTINCT category_id FROM item_category")
             assertEquals(
-                setOf("sensitive", "screenshots", "people", "videos", "experimental"),
+                setOf("sensitive", "immodest", "screenshots", "people", "videos", "experimental"),
                 writtenIds,
             )
+            // Raw ids. MediaCategory.Immodest arrives in PR #19, so this test
+            // reads the stored string rather than the enum.
+            assertEquals(setOf("sensitive"), db.categoryIds(1, "Image"))
+            assertEquals(setOf("immodest"), db.categoryIds(2, "Image"))
+            assertEquals(setOf("sensitive"), db.categoryIds(9, "Image"))
+            assertEquals("Immodest", db.reviewRow(2, "Image").category)
+            assertEquals("Sensitive", db.reviewRow(1, "Image").category)
             assertEquals(MediaCategory.Experimental, MediaCategory.fromId("experimental"))
             assertTrue(checkNotNull(MediaCategory.fromId("experimental")).experimental)
             listOf("music", "other-audio", "chat-images", "old-items").forEach { id ->
@@ -185,7 +192,7 @@ class Migration3To4Test {
 
         val ROWS = listOf(
             V3Row(1, "Image", "Sensitive", "Pending", "Scored", 0, "sensitive", confidence = 0.91, modelVersion = "nsfw-1"),
-            V3Row(2, "Image", "Immodest", "Kept", "Scored", 0, "sensitive", confidence = 0.4, modelVersion = "nsfw-1"),
+            V3Row(2, "Image", "Immodest", "Kept", "Scored", 0, "immodest", confidence = 0.4, modelVersion = "nsfw-1"),
             V3Row(3, "Image", "Screenshot", "Pending", "Scored", 0, "screenshots", modelVersion = "screenshot-rules-1"),
             V3Row(4, "Image", "People", "Trashed", "Scored", 7, "people", confidence = 2.0, modelVersion = "mlkit-face-count|face-v1"),
             V3Row(4, "Video", "Video", "Pending", "Scored", 0, "videos", modelVersion = "video-manual-review|v1"),

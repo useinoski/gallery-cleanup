@@ -20,10 +20,16 @@ import kotlinx.coroutines.flow.Flow
  * [observePending] reads items that have [category], are still pending, were
  * scored, and are still present. A failed row can have category rows and
  * still stay out of this list. An item with no category rows is in no list.
+ *
+ * [categoryIds] reads the stored ids and drops any string
+ * [MediaCategoryConverter.fromId] does not know. The row stays in the table.
+ * `immodest` is one of those strings until PR #19 adds the enum constant.
  */
 @Dao
 @TypeConverters(MediaCategoryConverter::class)
 abstract class ItemCategoryDao {
+    private val categoryConverter = MediaCategoryConverter()
+
     @Insert
     abstract suspend fun insertAll(rows: List<ItemCategoryEntity>)
 
@@ -49,7 +55,15 @@ abstract class ItemCategoryDao {
         WHERE media_store_id = :mediaStoreId AND media_type = :mediaType
         """,
     )
-    abstract suspend fun categoryIds(mediaStoreId: Long, mediaType: MediaType): List<MediaCategory>
+    protected abstract suspend fun storedCategoryIds(mediaStoreId: Long, mediaType: MediaType): List<String>
+
+    /**
+     * Categories stored for this item. An id this build does not know is
+     * omitted. The underlying row is not deleted.
+     */
+    open suspend fun categoryIds(mediaStoreId: Long, mediaType: MediaType): List<MediaCategory> {
+        return storedCategoryIds(mediaStoreId, mediaType).mapNotNull(categoryConverter::fromId)
+    }
 
     /**
      * Drops the category rows for this item and inserts [categories].
@@ -70,7 +84,7 @@ abstract class ItemCategoryDao {
                 ItemCategoryEntity(
                     mediaStoreId = mediaStoreId,
                     mediaType = mediaType,
-                    category = category,
+                    category = category.id,
                 )
             },
         )
