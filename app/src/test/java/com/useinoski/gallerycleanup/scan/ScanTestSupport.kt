@@ -93,6 +93,8 @@ internal class FakeAnalysisRecords : AnalysisRecords {
         )
     }
 
+    override suspend fun trashedKeys(keys: Collection<MediaKey>): Set<MediaKey> = emptySet()
+
     override suspend fun restoreTrashed(keys: Collection<MediaKey>) = Unit
 
     override suspend fun keptKeys(): Set<MediaKey> {

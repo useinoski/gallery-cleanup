@@ -32,6 +32,12 @@ internal fun parseMediaUri(uri: String): ParsedMediaUri? {
 }
 
 /**
+ * True for a URI [parseMediaUri] understands. The trash retry uses it to drop
+ * links the existence check cannot judge.
+ */
+internal fun isMediaStoreUri(uri: String): Boolean = parseMediaUri(uri) != null
+
+/**
  * The `WHERE` text and bind args for `_ID IN (?,?,...)`. Pure, so JVM tests can
  * check it. Ids are bound as strings, never pasted into the SQL.
  */

@@ -10,6 +10,8 @@ import com.useinoski.gallerycleanup.model.MediaKey
 internal class RoomAnalysisRecords(
     private val store: RoomScanResultStore,
 ) : AnalysisRecords {
+    override suspend fun trashedKeys(keys: Collection<MediaKey>): Set<MediaKey> = store.trashedKeys(keys)
+
     override suspend fun restoreTrashed(keys: Collection<MediaKey>) {
         store.restoreTrashed(keys)
     }
