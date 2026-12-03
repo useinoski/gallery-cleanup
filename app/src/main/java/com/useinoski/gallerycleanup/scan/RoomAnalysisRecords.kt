@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.scan
 import com.useinoski.gallerycleanup.data.AnalysisFailure
 import com.useinoski.gallerycleanup.data.RoomScanResultStore
 import com.useinoski.gallerycleanup.data.ScanResult
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
 
 /** [AnalysisRecords] backed by the process-wide Room store. */
@@ -13,6 +14,10 @@ internal class RoomAnalysisRecords(
 
     override suspend fun upsert(results: List<ScanResult>) {
         store.upsert(results)
+    }
+
+    override suspend fun replaceCategories(key: MediaKey, categories: Set<MediaCategory>) {
+        store.replaceCategories(key, categories)
     }
 
     override suspend fun recordFailures(failures: List<AnalysisFailure>) {

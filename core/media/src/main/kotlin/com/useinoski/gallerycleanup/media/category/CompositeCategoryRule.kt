@@ -12,9 +12,8 @@ import java.time.Clock
  * The same category from two rules appears once. The list is copied, so a
  * caller who keeps the list and edits it does not change this rule.
  *
- * This does not write MediaStore and it does not remove the file. The
- * scanner does not call [standardCategoryRules] yet. That waits on the
- * `item_category` table.
+ * The scanner uses [standardCategoryRules] to find metadata matches for
+ * the `item_category` table.
  */
 class CompositeCategoryRule(
     rules: List<CategoryRule>,

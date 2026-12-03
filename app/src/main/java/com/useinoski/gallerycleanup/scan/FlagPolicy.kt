@@ -6,6 +6,7 @@ import com.useinoski.gallerycleanup.detection.DetectionScoring
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.model.MediaCategory
 import kotlin.math.max
 
 /**
@@ -62,6 +63,7 @@ internal object FlagPolicy {
     const val IMMODEST_NSFW = 0.50f
     const val LABEL_THRESHOLD = 0.70f
     const val MONEY_WEIGHT = 0f
+    private const val FACE_THRESHOLD = 1f
 
     const val VIDEO_RULE = "video-manual-review|v1"
     const val AUDIO_RULE = "audio-manual-review|v1"
@@ -83,9 +85,7 @@ internal object FlagPolicy {
         if (labels != null) {
             val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
             val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
-            if (DetectionScoring.exceeds(alcohol, LABEL_THRESHOLD) ||
-                DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)
-            ) {
+            if (matchesAlcoholOrGambling(alcohol, gambling)) {
                 return FlagDecision(
                     ScanCategory.AlcoholGambling,
                     max(alcohol, gambling),
@@ -96,7 +96,7 @@ internal object FlagPolicy {
         val faces = signals.faces
         if (faces != null) {
             val count = faces.scores[FaceScanVersion.FACE_COUNT] ?: 0f
-            if (DetectionScoring.exceeds(count, 1f)) {
+            if (DetectionScoring.exceeds(count, FACE_THRESHOLD)) {
                 return FlagDecision(ScanCategory.People, count, DetectionScoring.reviewIdentity(faces))
             }
         }
@@ -109,6 +109,33 @@ internal object FlagPolicy {
         }
         return FlagDecision(ScanCategory.Unflagged, 0f, NONE)
     }
+
+    /** Collects all image matches. Each NSFW score belongs to at most one band. */
+    fun categories(signals: ImageSignals): Set<MediaCategory> = buildSet {
+        val nsfw = signals.nsfw?.scores?.get(MarqoNsfwDetector.LABEL_NSFW) ?: 0f
+        when {
+            DetectionScoring.exceeds(nsfw, SENSITIVE_NSFW) -> add(MediaCategory.Sensitive)
+            DetectionScoring.exceeds(nsfw, IMMODEST_NSFW) -> add(MediaCategory.Immodest)
+        }
+
+        val labels = signals.labels
+        if (labels != null) {
+            val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
+            val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
+            if (matchesAlcoholOrGambling(alcohol, gambling)) add(MediaCategory.Experimental)
+            if (DetectionScoring.categoryExceeds(labels, LabelCategories.MEME, LABEL_THRESHOLD)) {
+                add(MediaCategory.Screenshots)
+            }
+        }
+
+        val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
+        if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
+        if (signals.screenshotPath) add(MediaCategory.Screenshots)
+    }
+
+    private fun matchesAlcoholOrGambling(alcohol: Float, gambling: Float): Boolean =
+        DetectionScoring.exceeds(alcohol, LABEL_THRESHOLD) ||
+            DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)
 }
 
 /**

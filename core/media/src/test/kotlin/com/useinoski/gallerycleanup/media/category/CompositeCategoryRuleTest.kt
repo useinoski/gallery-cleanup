@@ -98,20 +98,6 @@ class CompositeCategoryRuleTest {
         }
     }
 
-    @Test
-    fun theScannerDoesNotCallTheRulesYet() {
-        val main = File("../../app/src/main")
-        assertTrue(main.isDirectory)
-        main.walkTopDown().filter { file -> file.extension == "kt" }.forEach { file ->
-            val text = file.readText()
-            assertFalse(file.path, text.contains("standardCategoryRules"))
-            assertFalse(file.path, text.contains("ScreenshotRule"))
-            assertFalse(file.path, text.contains("ChatImageRule"))
-            assertFalse(file.path, text.contains("OldItemRule"))
-            assertFalse(file.path, text.contains("CompositeCategoryRule"))
-        }
-    }
-
     private fun stripComments(source: String): String {
         val withoutBlocks = source.replace(BLOCK_COMMENT, "")
         return withoutBlocks.lineSequence()
