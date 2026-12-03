@@ -60,11 +60,12 @@ internal data class TrashProgress(val current: List<MediaKey>, val remaining: Li
  * - exception while building a request or in markTrashed: call [onFailed], stop.
  *
  * Files deleted outside the app: before a request is built, items whose
- * [exists] leaves out are dropped. They are never marked and cause no error.
+ * [existing] leaves out are dropped. They are never marked and cause no error.
  * If every selected item is gone, nothing is shown and [onAllTrashed] still
  * runs so the selection clears. If the factory throws
  * `IllegalArgumentException` (a stale URI the check missed), the request is
- * rebuilt ONCE from the URIs that still pass [exists] (one more batched call). An empty retry set
+ * rebuilt ONCE from the URIs that still pass [existing]
+ * (one more batched call). An empty retry set
  * counts as gone (batch skipped); a second failure, or any other exception,
  * calls [onFailed].
  *
@@ -80,7 +81,7 @@ internal data class TrashProgress(val current: List<MediaKey>, val remaining: Li
  * nothing is marked; the user must leave the screen and come back.
  *
  * The state is touched only from the main thread (the ViewModel launches
- * [start] and [onResult] on its scope); [exists] switches threads itself, so
+ * [start] and [onResult] on its scope); [existing] switches threads itself, so
  * there is no locking.
  */
 internal class TrashCoordinator<R>(
@@ -185,7 +186,7 @@ internal class TrashCoordinator<R>(
         onAllTrashed()
     }
 
-    /** One [exists] call for the whole list; empty list needs no call. */
+    /** One [existing] call for the whole list; empty list needs no call. */
     private suspend fun keepExisting(items: List<TrashItem>): List<TrashItem> {
         if (items.isEmpty()) return items
         val present = exists.existing(items.map { item -> item.uri })

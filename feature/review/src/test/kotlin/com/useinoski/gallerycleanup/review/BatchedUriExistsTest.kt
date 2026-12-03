@@ -40,6 +40,35 @@ class BatchedUriExistsTest {
     }
 
     @Test
+    fun selectionUsesOnePlaceholderPerIdAndBindsIdsAsStrings() {
+        val (where, args) = idInSelection("_id", listOf(3L, 5L, 8L))
+        assertEquals("_id IN (?,?,?)", where)
+        assertEquals(listOf("3", "5", "8"), args.toList())
+    }
+
+    @Test
+    fun onlyPresentItemsComeBackForTheTrashDialog() {
+        val selected = listOf(image(1), image(2), image(3), video(4), video(5))
+        val found = run(selected) { c, _ ->
+            if (c == MediaCollection.Images) setOf(1L, 3L) else setOf(5L)
+        }
+        assertEquals(setOf(image(1), image(3), video(5)), found)
+    }
+
+    @Test
+    fun allMissingGivesEmptySet() {
+        assertEquals(emptySet<String>(), run(listOf(image(1), video(2))) { _, _ -> emptySet() })
+    }
+
+    @Test
+    fun failureInOneCollectionKeepsItsUrisButNotOthersMissing() {
+        val found = run(listOf(image(1), video(2))) { c, _ ->
+            if (c == MediaCollection.Images) throw IllegalStateException("boom") else emptySet()
+        }
+        assertEquals(setOf(image(1)), found)
+    }
+
+    @Test
     fun chunksStayUnder900() {
         for ((n, expected) in listOf(1 to listOf(1), 900 to listOf(900), 901 to listOf(900, 1), 1800 to listOf(900, 900))) {
             val queries = mutableListOf<Query>()
