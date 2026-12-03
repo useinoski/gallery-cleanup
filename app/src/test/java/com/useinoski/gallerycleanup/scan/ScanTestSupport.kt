@@ -25,6 +25,7 @@ import com.useinoski.gallerycleanup.media.ScannedRow
 import com.useinoski.gallerycleanup.media.VolumeStamp
 import com.useinoski.gallerycleanup.media.VolumeStamps
 import com.useinoski.gallerycleanup.model.InMemoryScanStore
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
@@ -73,6 +74,8 @@ internal class FakeAnalysisRecords : AnalysisRecords {
     val removed = mutableSetOf<MediaKey>()
     var rescanCalls: Int = 0
     val upserted = mutableListOf<ScanResult>()
+    val categoriesByKey = mutableMapOf<MediaKey, Set<MediaCategory>>()
+    val categoryReplacements = mutableListOf<Pair<MediaKey, Set<MediaCategory>>>()
     val failureBatches = mutableListOf<List<AnalysisFailure>>()
 
     fun plant(
@@ -106,6 +109,12 @@ internal class FakeAnalysisRecords : AnalysisRecords {
                 category = result.category,
             )
         }
+    }
+
+    override suspend fun replaceCategories(key: MediaKey, categories: Set<MediaCategory>) {
+        val replacement = categories.toSet()
+        categoriesByKey[key] = replacement
+        categoryReplacements += key to replacement
     }
 
     override suspend fun recordFailures(failures: List<AnalysisFailure>) {

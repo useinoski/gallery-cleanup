@@ -11,8 +11,10 @@ import com.useinoski.gallerycleanup.media.MediaPermissions
 import com.useinoski.gallerycleanup.media.MediaStoreMediaRepository
 import com.useinoski.gallerycleanup.media.MediaStoreVolumeStamps
 import com.useinoski.gallerycleanup.media.ReadableLibrary
+import com.useinoski.gallerycleanup.media.category.standardCategoryRules
 import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
 import com.useinoski.gallerycleanup.prefs.GalleryPreferences
+import java.time.Clock
 
 /**
  * Process-wide binding for the scan.
@@ -56,6 +58,7 @@ internal object ScanRuntime {
         try {
             val observer = DetectionBatchObserver(
                 results = records,
+                categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
                 classifyImage = classifier::classify,
             )
             val preferences = GalleryPreferences(

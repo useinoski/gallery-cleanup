@@ -6,6 +6,7 @@ import com.useinoski.gallerycleanup.detection.DetectionScoring
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.model.MediaCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -83,6 +84,43 @@ class FlagPolicyTest {
     fun aMissingDetectorDoesNotBlockTheOthers() {
         val decision = FlagPolicy.decide(ImageSignals(nsfw = null, faces = faces(1f)))
         assertEquals(ScanCategory.People, decision.category)
+    }
+
+    @Test
+    fun categoryThresholdsIncludeTiesAndCollectIndependentMatches() {
+        val atThresholds = ImageSignals(
+            nsfw = nsfw(FlagPolicy.SENSITIVE_NSFW),
+            faces = faces(1f),
+            labels = labels(alcohol = FlagPolicy.LABEL_THRESHOLD, meme = FlagPolicy.LABEL_THRESHOLD),
+        )
+        assertEquals(
+            setOf(MediaCategory.Sensitive, MediaCategory.People, MediaCategory.Experimental, MediaCategory.Screenshots),
+            FlagPolicy.categories(atThresholds),
+        )
+        assertEquals(
+            setOf(MediaCategory.Immodest),
+            FlagPolicy.categories(ImageSignals(nsfw = nsfw(Math.nextDown(FlagPolicy.SENSITIVE_NSFW)))),
+        )
+        assertEquals(
+            setOf(MediaCategory.Immodest, MediaCategory.Experimental),
+            FlagPolicy.categories(
+                ImageSignals(
+                    nsfw = nsfw(FlagPolicy.IMMODEST_NSFW),
+                    labels = labels(gambling = FlagPolicy.LABEL_THRESHOLD),
+                ),
+            ),
+        )
+        val belowLabel = Math.nextDown(FlagPolicy.LABEL_THRESHOLD)
+        val belowThresholds = ImageSignals(
+            nsfw = nsfw(Math.nextDown(FlagPolicy.IMMODEST_NSFW)),
+            faces = faces(Math.nextDown(1f)),
+            labels = labels(alcohol = belowLabel, gambling = belowLabel, meme = belowLabel, money = 0.99f),
+        )
+        assertTrue(FlagPolicy.categories(belowThresholds).isEmpty())
+        assertEquals(
+            setOf(MediaCategory.Screenshots),
+            FlagPolicy.categories(belowThresholds.copy(screenshotPath = true)),
+        )
     }
 
     @Test

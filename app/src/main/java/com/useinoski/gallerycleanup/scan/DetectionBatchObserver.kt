@@ -5,20 +5,30 @@ import com.useinoski.gallerycleanup.data.AnalysisFailure
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.media.ScanBatchObserver
+import com.useinoski.gallerycleanup.media.category.toRuleMetadata
+import com.useinoski.gallerycleanup.model.CategoryRule
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
+import com.useinoski.gallerycleanup.model.MediaItemMetadata
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+
+private object NoCategoryRule : CategoryRule {
+    override fun categorize(item: MediaItemMetadata): Set<MediaCategory> = emptySet()
+}
 
 /**
  * Classifies one MediaStore page and writes the review rows.
@@ -34,6 +44,10 @@ import kotlinx.coroutines.sync.withPermit
  * already on the review row. Photos go through [classifyImage]. A photo that
  * scores as clean is still [ScanCategory.Unflagged] with [FlagPolicy.NONE],
  * written by [AnalysisRecords.upsert].
+ *
+ * A scored item replaces its category rows, even when no categories match.
+ * If an image detector fails, the review row still uses the available scores
+ * and the existing category rows are preserved.
  *
  * A failure on one item is [AnalysisRecords.recordFailures], not a clean
  * photo. It does not fail the batch. [CancellationException] is rethrown.
@@ -52,6 +66,7 @@ internal class DetectionBatchObserver(
     private val results: AnalysisRecords,
     private val parallelism: Int = PARALLELISM,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val categoryRule: CategoryRule = NoCategoryRule,
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -85,7 +100,7 @@ internal class DetectionBatchObserver(
                         coroutineContext.ensureActive()
                         if (revoked.get() != null) return@withPermit
                         try {
-                            val scored = ItemOutcome.Scored(toResult(item))
+                            val scored = toResult(item)
                             sink.withLock {
                                 if (revoked.get() == null) outcomes += scored
                             }
@@ -111,26 +126,54 @@ internal class DetectionBatchObserver(
             }.awaitAll()
         }
         revoked.get()?.let { failure -> throw failure }
-        val scored = ArrayList<ScanResult>(outcomes.size)
+        val scored = ArrayList<ItemOutcome.Scored>(outcomes.size)
         val failed = ArrayList<AnalysisFailure>(outcomes.size)
         for (outcome in outcomes) {
             when (outcome) {
-                is ItemOutcome.Scored -> scored += outcome.result
+                is ItemOutcome.Scored -> scored += outcome
                 is ItemOutcome.Failed -> failed += outcome.failure
             }
         }
-        if (scored.isNotEmpty()) results.upsert(scored)
+        if (scored.isNotEmpty()) {
+            coroutineContext.ensureActive()
+            withContext(NonCancellable) {
+                results.upsert(scored.map { it.result })
+                for (outcome in scored) {
+                    val categories = outcome.categories ?: continue
+                    results.replaceCategories(outcome.result.key, categories)
+                }
+            }
+        }
         if (failed.isNotEmpty()) results.recordFailures(failed)
     }
 
-    private suspend fun toResult(item: MediaItem): ScanResult {
+    private suspend fun toResult(item: MediaItem): ItemOutcome.Scored {
+        val signals = if (item.type == MediaType.Image) classifyImage(item) else null
         val decision = when (item.type) {
             MediaType.Video -> FlagDecision(ScanCategory.Video, RULE_CONFIDENCE, FlagPolicy.VIDEO_RULE)
             MediaType.Audio -> FlagDecision(ScanCategory.Audio, RULE_CONFIDENCE, FlagPolicy.AUDIO_RULE)
-            MediaType.Image -> FlagPolicy.decide(classifyImage(item))
+            MediaType.Image -> FlagPolicy.decide(checkNotNull(signals))
         }
-        return row(item, decision)
+        val result = row(item, decision)
+        val categories = detectorCategories(signals, item.type)
+            ?.let { it + categoryRule.categorize(item.toRuleMetadata()) }
+        return ItemOutcome.Scored(result, categories)
     }
+
+    /**
+     * Music and other audio categories need `IS_MUSIC` in [MediaItem].
+     * A null set preserves the category rows when an image detector fails.
+     */
+    private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =
+        when (type) {
+            MediaType.Video -> setOf(MediaCategory.Videos)
+            MediaType.Audio -> emptySet()
+            MediaType.Image -> {
+                val image = checkNotNull(signals)
+                if (image.nsfw == null || image.faces == null || image.labels == null) null
+                else FlagPolicy.categories(image)
+            }
+        }
 
     private fun row(item: MediaItem, decision: FlagDecision): ScanResult {
         return ScanResult(
@@ -145,7 +188,7 @@ internal class DetectionBatchObserver(
     }
 
     private sealed interface ItemOutcome {
-        data class Scored(val result: ScanResult) : ItemOutcome
+        data class Scored(val result: ScanResult, val categories: Set<MediaCategory>?) : ItemOutcome
         data class Failed(val failure: AnalysisFailure) : ItemOutcome
     }
 

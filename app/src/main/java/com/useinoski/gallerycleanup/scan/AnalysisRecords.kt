@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.scan
 
 import com.useinoski.gallerycleanup.data.AnalysisFailure
 import com.useinoski.gallerycleanup.data.ScanResult
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
 
 /**
@@ -15,6 +16,8 @@ internal interface AnalysisRecords {
     suspend fun keptKeys(): Set<MediaKey>
 
     suspend fun upsert(results: List<ScanResult>)
+
+    suspend fun replaceCategories(key: MediaKey, categories: Set<MediaCategory>)
 
     suspend fun recordFailures(failures: List<AnalysisFailure>)
 
