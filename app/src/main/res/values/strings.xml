@@ -4,7 +4,7 @@
 
     <string name="privacy_promise">Your photos never leave your phone. No account, no uploads.</string>
     <string name="onboarding_title">Your photos stay here</string>
-    <string name="onboarding_body">Tahir will flag photos, videos, and audio you may want to remove. You decide what happens to each one: keep it or send it to the system trash. This version only counts what you allow it to see. Nothing is deleted.</string>
+    <string name="onboarding_body">Tahir will flag photos, videos, and audio you may want to remove. You decide what happens to each one: keep it or send it to the system trash. Tahir only sees what you allow, and nothing is removed until you confirm it.</string>
     <string name="onboarding_no_account">No account</string>
     <string name="onboarding_no_uploads">No uploads</string>
     <string name="onboarding_no_analytics">No analytics</string>
@@ -17,7 +17,7 @@
     <string name="open_settings">Open Settings</string>
 
     <string name="home_title">On this phone</string>
-    <string name="home_footer">Nothing is removed yet. When review is ready, you choose for each item.</string>
+    <string name="home_footer">Nothing is removed until you choose. Open a review list to keep or trash each item.</string>
     <string name="counting">Counting…</string>
     <string name="try_again">Try again</string>
     <string name="read_error">Tahir could not read the library on this phone.</string>
