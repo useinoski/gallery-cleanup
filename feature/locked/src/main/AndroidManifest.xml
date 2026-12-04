@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The locked folder opens with the phone's own screen lock
+         (BiometricPrompt with fingerprint, face, PIN, pattern, or password).
+         A normal permission: no prompt, no Play declaration. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+</manifest>

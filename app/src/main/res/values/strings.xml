@@ -72,6 +72,7 @@
     <string name="flagged_all_hidden">Every list is turned off in Settings.</string>
 
     <string name="settings_open">Settings</string>
+    <string name="locked_folder_open">Locked folder</string>
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_lists_title">Lists to show</string>

@@ -35,6 +35,13 @@ internal interface ReviewDecisions {
     suspend fun markKept(keys: Collection<MediaKey>)
     suspend fun markPending(keys: Collection<MediaKey>)
     suspend fun markTrashed(keys: Collection<MediaKey>)
+
+    /**
+     * Drops the review rows of files that moved into the locked folder.
+     * Their originals were deleted, so the rows would only go stale. The
+     * default does nothing; the next scan then marks the files removed.
+     */
+    suspend fun removeLocked(keys: Collection<MediaKey>) = Unit
 }
 
 /**
@@ -60,6 +67,15 @@ internal sealed interface ReviewNotice {
      * The selection stays and the chain of batches stopped.
      */
     data object TrashFailed : ReviewNotice
+
+    /** [count] items are in the locked folder now. No Undo: Move out lives in the locked folder. */
+    data class Locked(val count: Int) : ReviewNotice
+
+    /**
+     * Copying into the locked folder or building the delete request failed,
+     * or the copies could not be committed. The selection stays.
+     */
+    data object LockFailed : ReviewNotice
 }
 
 /**
@@ -104,6 +120,8 @@ internal class ReviewViewModel(
     trashRequests: TrashRequestFactory<IntentSender>,
     uriExists: UriExists = UriExists { uris -> uris.toSet() },
     private val savedState: SavedStateHandle = SavedStateHandle(),
+    lockRequests: TrashRequestFactory<IntentSender>? = null,
+    lockVault: LockVault? = null,
     started: SharingStarted = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
 ) : ViewModel() {
 
@@ -145,6 +163,43 @@ internal class ReviewViewModel(
 
     /** True while a trash chain runs. The screen disables Keep and Trash. */
     val trashRunning: StateFlow<Boolean> = trash.active
+
+    private var lockStarting = false
+
+    /**
+     * Null when no locked folder was wired in (tests that predate it); the
+     * Lock button is hidden then. See [LockCoordinator].
+     */
+    private val lock: LockCoordinator<IntentSender>? =
+        if (lockRequests != null && lockVault != null) {
+            LockCoordinator(
+                factory = lockRequests,
+                vault = lockVault,
+                onLocked = { keys -> decisions.removeLocked(keys) },
+                onAllLocked = { count ->
+                    write(emptySet())
+                    if (count > 0) _keepNotice.value = ReviewNotice.Locked(count)
+                },
+                onFailed = { _keepNotice.value = ReviewNotice.LockFailed },
+                onProgress = ::saveLockProgress,
+                restored = readLockProgress(),
+                exists = uriExists,
+            )
+        } else {
+            null
+        }
+
+    /** True when the Lock action is available. */
+    val lockAvailable: Boolean = lock != null
+
+    /** The next system delete dialog for the locked folder, or null. */
+    val lockLaunch: StateFlow<TrashLaunch<IntentSender>?> = lock?.launch ?: MutableStateFlow(null)
+
+    /** True while files are being moved into the locked folder. */
+    val lockRunning: StateFlow<Boolean> = lock?.active ?: MutableStateFlow(false)
+
+    /** Copy progress while the locked folder copies files, else null. */
+    val lockCopying: StateFlow<LockCopying?> = lock?.copying ?: MutableStateFlow(null)
 
     /** Long-press. Adds [item] and enters selection. Does not toggle it off. */
     fun startSelection(item: ReviewItem) {
@@ -190,7 +245,7 @@ internal class ReviewViewModel(
      * shows [ReviewNotice.KeepFailed] instead of "N kept".
      */
     fun keepSelected() {
-        if (keepInFlight || trashStarting || trash.active.value) return
+        if (busy()) return
         val keys = selectedMediaKeys()
         if (keys.isEmpty()) return
         keepInFlight = true
@@ -221,7 +276,7 @@ internal class ReviewViewModel(
      * last batch succeeded.
      */
     fun trashSelected() {
-        if (keepInFlight || trashStarting || trash.active.value) return
+        if (busy()) return
         val selected = visibleNow()
         val items = (uiState.value as? ReviewUiState.Items)?.items.orEmpty()
             .filter { item -> item.stableKey in selected }
@@ -237,6 +292,55 @@ internal class ReviewViewModel(
                 trashStarting = false
             }
         }
+    }
+
+    /**
+     * Copies the visible selection into the locked folder, then asks the
+     * system to delete the originals. See [LockCoordinator]. The screen
+     * shows its own confirmation before calling this.
+     */
+    fun lockSelected() {
+        val coordinator = lock ?: return
+        if (busy()) return
+        val selected = visibleNow()
+        val items = (uiState.value as? ReviewUiState.Items)?.items.orEmpty()
+            .filter { item -> item.stableKey in selected }
+            .map { item -> TrashItem(MediaKey(item.mediaType, item.id), item.contentUri) }
+        if (items.isEmpty()) return
+        lockStarting = true
+        viewModelScope.launch {
+            try {
+                coordinator.start(items)
+            } finally {
+                lockStarting = false
+            }
+        }
+    }
+
+    /** The screen launched delete dialog [id]. */
+    fun onLockLaunched(id: Int) {
+        lock?.acknowledge(id)
+    }
+
+    /** The system delete dialog returned. [ok] is `resultCode == Activity.RESULT_OK`. */
+    fun onLockResult(ok: Boolean) {
+        val coordinator = lock ?: return
+        viewModelScope.launch { coordinator.onResult(ok) }
+    }
+
+    private fun busy(): Boolean =
+        keepInFlight || trashStarting || trash.active.value || lockStarting || lock?.active?.value == true
+
+    private fun saveLockProgress(progress: LockProgress?) {
+        savedState[LOCK_STAGED] = progress?.stagedIds?.let { ArrayList(it) }
+        savedState[LOCK_KEYS] = progress?.keys?.mapTo(ArrayList()) { it.toStableKey() }
+    }
+
+    private fun readLockProgress(): LockProgress? {
+        val staged = savedState.get<ArrayList<String>>(LOCK_STAGED)
+        val keys = savedState.get<ArrayList<String>>(LOCK_KEYS)?.mapNotNull(::parseStableKey)
+        if (staged.isNullOrEmpty() || keys == null) return null
+        return LockProgress(staged.toList(), keys)
     }
 
     /** The screen launched batch [id]; clear it so it is never launched twice. */
@@ -324,6 +428,8 @@ internal class ReviewViewModel(
         const val SELECTED_KEYS = "review.selectedKeys"
         const val TRASH_CURRENT = "review.trashCurrent"
         const val TRASH_REMAINING = "review.trashRemaining"
+        const val LOCK_STAGED = "review.lockStaged"
+        const val LOCK_KEYS = "review.lockKeys"
     }
 }
 
@@ -347,6 +453,8 @@ internal fun reviewViewModelFactory(
     decisions: ReviewDecisions,
     trashRequests: TrashRequestFactory<IntentSender>,
     uriExists: UriExists,
+    lockRequests: TrashRequestFactory<IntentSender>? = null,
+    lockVault: LockVault? = null,
 ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
         if (modelClass.isAssignableFrom(ReviewViewModel::class.java)) {
@@ -362,6 +470,8 @@ internal fun reviewViewModelFactory(
                 // registry there. A Java factory would take the same registry
                 // in its constructor.
                 savedState = extras.createSavedStateHandle(),
+                lockRequests = lockRequests,
+                lockVault = lockVault,
             ) as T
         }
         error("Unknown ViewModel: $modelClass")

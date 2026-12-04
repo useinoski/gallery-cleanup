@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,6 +70,8 @@ internal fun ReviewScreen(
     onClearSelection: () -> Unit = {},
     onKeep: () -> Unit = {},
     onTrash: () -> Unit = {},
+    onLock: (() -> Unit)? = null,
+    lockCopying: LockCopying? = null,
     actionsEnabled: Boolean = true,
     keepNotice: ReviewNotice? = null,
     onUndoKeep: () -> Unit = {},
@@ -89,6 +92,7 @@ internal fun ReviewScreen(
             is ReviewUiState.Items -> stringResource(R.string.review_title_count, name, state.items.size)
         }
     }
+    var confirmLock by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     KeepSnackbar(keepNotice, snackbarHostState, onUndoKeep, onDismissKeepNotice)
     Scaffold(
@@ -111,8 +115,24 @@ internal fun ReviewScreen(
                         onClearSelection = onClearSelection,
                         onKeep = onKeep,
                         onTrash = onTrash,
+                        onLock = onLock?.let { { confirmLock = true } },
                         enabled = actionsEnabled,
                     )
+                }
+                if (lockCopying != null) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        LinearProgressIndicator(
+                            progress = {
+                                if (lockCopying.total == 0) 0f else lockCopying.done.toFloat() / lockCopying.total
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = stringResource(R.string.review_lock_copying, lockCopying.done, lockCopying.total),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
         },
@@ -169,30 +189,72 @@ internal fun ReviewScreen(
             }
         }
     }
+    if (confirmLock && onLock != null && selecting) {
+        LockConfirmDialog(
+            count = selectedKeys.size,
+            onConfirm = {
+                confirmLock = false
+                onLock()
+            },
+            onDismiss = { confirmLock = false },
+        )
+    }
 }
 
+/**
+ * Asks before Lock: the originals leave the gallery, and the copies live
+ * only inside this app. The system's own delete dialog follows.
+ */
+@Composable
+private fun LockConfirmDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.review_lock_title, count)) },
+        text = { Text(stringResource(R.string.review_lock_body)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.review_lock_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.review_lock_cancel)) }
+        },
+    )
+}
+
+/**
+ * Two rows, so the actions fit a narrow phone without scrolling: Select all
+ * and Clear on top, then Trash, Lock and Keep. Lock is left out when no
+ * locked folder is wired in.
+ */
 @Composable
 private fun SelectionActions(
     onSelectAll: () -> Unit,
     onClearSelection: () -> Unit,
     onKeep: () -> Unit,
     onTrash: () -> Unit,
+    onLock: (() -> Unit)?,
     enabled: Boolean,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        TextButton(onClick = onSelectAll) {
-            Text(stringResource(R.string.review_select_all))
-        }
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onSelectAll) {
+                Text(stringResource(R.string.review_select_all))
+            }
             TextButton(onClick = onClearSelection) {
                 Text(stringResource(R.string.review_clear))
             }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
             TextButton(onClick = onTrash, enabled = enabled) {
                 Text(stringResource(R.string.review_trash))
+            }
+            if (onLock != null) {
+                TextButton(onClick = onLock, enabled = enabled) {
+                    Text(stringResource(R.string.review_lock))
+                }
             }
             Button(onClick = onKeep, enabled = enabled) {
                 Text(stringResource(R.string.review_keep))
@@ -200,6 +262,7 @@ private fun SelectionActions(
         }
     }
 }
+
 
 /**
  * Shows "N kept" until the user taps Undo or swipes the bar away.
@@ -224,6 +287,8 @@ private fun KeepSnackbar(
         ReviewNotice.KeepFailed -> stringResource(R.string.review_keep_failed)
         ReviewNotice.UndoFailed -> stringResource(R.string.review_undo_failed)
         ReviewNotice.TrashFailed -> stringResource(R.string.review_trash_failed)
+        is ReviewNotice.Locked -> stringResource(R.string.review_locked, notice.count)
+        ReviewNotice.LockFailed -> stringResource(R.string.review_lock_failed)
         null -> null
     }
     val undo = stringResource(R.string.review_undo)

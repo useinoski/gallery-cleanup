@@ -23,5 +23,6 @@ include(
     ":core:media",
     ":core:data",
     ":feature:review",
+    ":feature:locked",
     ":detection",
 )

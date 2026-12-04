@@ -26,6 +26,14 @@ The app keeps a private database on your phone with each item's scan result, the
 
 When you choose Trash, Android shows its own confirmation and moves the files to the system trash, where your phone keeps them for a while before deleting them for good. Gallery Cleanup cannot delete files without that confirmation.
 
+## Locked folder
+
+When you move items to the locked folder, Gallery Cleanup copies them into its own private storage on your phone, and then Android asks you to confirm deleting the originals from your shared library. The locked folder opens only with your phone's screen lock (fingerprint, face, PIN, pattern or password); the app never sees your fingerprint, face or PIN, only whether Android unlocked it. Locked items:
+
+- stay on your phone and are never uploaded;
+- are excluded from Android backup and device-to-device transfer;
+- are deleted for good if you uninstall the app or clear its storage, so move them out first if you want to keep them.
+
 ## Children
 
 Gallery Cleanup is intended for adults and is not directed at children.
