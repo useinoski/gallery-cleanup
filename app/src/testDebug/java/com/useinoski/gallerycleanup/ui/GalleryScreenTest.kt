@@ -85,7 +85,7 @@ class GalleryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("2").assertIsDisplayed()
+        compose.onNodeWithText("2").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Only the photos and videos you selected are visible. These counts leave out the rest of the library.")
             .performScrollTo()
             .assertIsDisplayed()
