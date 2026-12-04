@@ -37,7 +37,14 @@ object ThirdPartyNotices {
             name = "LiteRT",
             license = "Apache License 2.0",
             url = "https://ai.google.dev/edge/litert",
-            summary = "On-device runtime that executes the Marqo model. Bundled in the app.",
+            summary = "On-device runtime that executes the Marqo and anime models. Bundled in the app.",
+        ),
+        Component(
+            name = "deepghs anime_real_cls (mobilenetv3_v1.4_dist)",
+            license = "OpenRAIL",
+            url = "https://huggingface.co/deepghs/anime_real_cls",
+            summary = "On-device anime-or-real-photo classifier. Weights under OpenRAIL, " +
+                "shipped as an unmodified float32 LiteRT conversion.",
         ),
     )
 

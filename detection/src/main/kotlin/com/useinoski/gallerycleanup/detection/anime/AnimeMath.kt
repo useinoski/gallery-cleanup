@@ -7,13 +7,18 @@ import java.nio.ByteOrder
  * Pure math for the anime-or-real model. No Android types, so JVM tests can run it.
  *
  * The model is deepghs `anime_real_cls`, `mobilenetv3_v1.4_dist`
- * (MobileNetV3-Large, two classes). The ONNX file was converted to LiteRT
- * with the input kept NCHW, so it is fed the same way as the NSFW model:
+ * (MobileNetV3-Large, two classes, ONNX SHA-256
+ * c02d68cc7f56dbcbcd4f41a10df190385c1f963f22c4eefb8d162869800ed3b0).
+ * It was converted with onnx2tf 2.6.9 (`-b 1 -kat input`, float32), so the
+ * input stays NCHW and it is fed the same way as the NSFW model:
  * float32 `[1, 3, SIZE, SIZE]`, RGB, `(pixel / 255 - 0.5) / 0.5`.
  *
  * The output is float32 `[1, 2]`, already softmaxed by the network (the
  * reference code in dghs-imgutils reads it as scores directly). Index 0 is
- * anime, index 1 is real, the order in the model's meta.json.
+ * anime, index 1 is real, the order in the model's meta.json. On test
+ * inputs the LiteRT file matched ONNX Runtime to within 1e-6. The int8
+ * and float16 conversions were rejected: int8 gave the same answer for
+ * every picture, and the float16 file wants float16 input.
  *
  * Transparent pixels are laid on white first, as the reference code does
  * (`force_background='white'`). A sticker with a clear background would
@@ -94,8 +99,8 @@ internal object AnimeVersions {
      * Bump the `preproc` suffix if the resize, the normalization, the label
      * order, or the background fill changes. Do not put the threshold here.
      */
-    const val MODEL_VERSION = "deepghs-anime-real-cls-mobilenetv3-v1.4-dist-fp16-preproc1"
-    const val ASSET_NAME = "anime_real_mobilenetv3_v1_4_fp16.tflite"
-    const val SHA256 = "TODO"
-    const val BYTE_SIZE = 0L
+    const val MODEL_VERSION = "deepghs-anime-real-cls-mobilenetv3-v1.4-dist-fp32-preproc1"
+    const val ASSET_NAME = "anime_real_mobilenetv3_v1_4_fp32.tflite"
+    const val SHA256 = "0b81561b7ad13cdafec0d28a7d008a073e7c6f02a87e91afda1c217122e66b67"
+    const val BYTE_SIZE = 16_838_380L
 }

@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
@@ -21,7 +22,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Loads the bundled model and runs all three detectors on a synthetic landscape.
+ * Loads the bundled models and runs all four detectors on a synthetic landscape.
  * The image is bands of sky and grass. It has no person and no explicit content.
  * The test process must not hold a network permission: a download would fail.
  */
@@ -49,6 +50,7 @@ class OnDeviceDetectorsTest {
         val faces = FaceCountDetector(target)
         val labels = ImageLabelCategoryDetector(target)
         val labelsWithMeme = ImageLabelCategoryDetector(target, includeMemeHint = true)
+        val anime = AnimeStyleDetector(target)
         try {
             val started = System.nanoTime()
             val nsfwResult = nsfw.classify(bitmap)
@@ -93,6 +95,16 @@ class OnDeviceDetectorsTest {
             assertTrue(memeResult.scores.containsKey(LabelCategories.MEME))
             assertTrue(memeResult.modelVersion.endsWith("meme1"))
 
+            // The landscape is a flat two-colour gradient, not a photo. The
+            // desktop check of this exact file scored it 0.96 anime, so this
+            // only checks the model loads and returns probabilities.
+            val animeResult = anime.classify(bitmap)
+            assertEquals(AnimeStyleDetector.MODEL_VERSION, animeResult.modelVersion)
+            val animeScore = animeResult.scores.getValue(AnimeStyleDetector.LABEL_ANIME)
+            val realScore = animeResult.scores.getValue(AnimeStyleDetector.LABEL_REAL)
+            assertEquals(1f, animeScore + realScore, 1e-3f)
+            println("anime=$animeScore real=$realScore")
+
             val notices = ThirdPartyNotices.readAsset(target)
             assertTrue(notices.contains("Marqo nsfw-image-detection-384"))
             assertTrue(notices.contains("Apache License"))
@@ -101,6 +113,7 @@ class OnDeviceDetectorsTest {
             faces.close()
             labels.close()
             labelsWithMeme.close()
+            anime.close()
             bitmap.recycle()
         }
     }
