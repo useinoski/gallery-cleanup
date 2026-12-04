@@ -7,6 +7,7 @@ import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.settings.NudityStrictness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +109,48 @@ class FlagPolicyTest {
             labels = labels(alcohol = belowLabel, gambling = belowLabel, meme = belowLabel, money = 0.99f),
         )
         assertTrue(FlagPolicy.categories(belowThresholds).isEmpty())
+    }
+
+    @Test
+    fun balancedIsTheOriginalCutoffPair() {
+        assertEquals(FlagPolicy.BALANCED, FlagPolicy.thresholds(NudityStrictness.Balanced))
+        assertEquals(FlagPolicy.SENSITIVE_NSFW, FlagPolicy.BALANCED.sensitive, 0f)
+        assertEquals(FlagPolicy.IMMODEST_NSFW, FlagPolicy.BALANCED.immodest, 0f)
+    }
+
+    @Test
+    fun strictFlagsMoreAndRelaxedFlagsLess() {
+        val strict = FlagPolicy.thresholds(NudityStrictness.Strict)
+        val relaxed = FlagPolicy.thresholds(NudityStrictness.Relaxed)
+        assertTrue(strict.sensitive < FlagPolicy.BALANCED.sensitive)
+        assertTrue(strict.immodest < FlagPolicy.BALANCED.immodest)
+        assertTrue(relaxed.sensitive > FlagPolicy.BALANCED.sensitive)
+        assertTrue(relaxed.immodest > FlagPolicy.BALANCED.immodest)
+
+        // 0.75 is Immodest at Balanced, Sensitive at Strict, and Immodest at Relaxed.
+        val signals = ImageSignals(nsfw = nsfw(0.75f), faces = faces(1f))
+        assertEquals(ScanCategory.Immodest, FlagPolicy.decide(signals).category)
+        assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(signals, strict).category)
+        assertEquals(ScanCategory.Immodest, FlagPolicy.decide(signals, relaxed).category)
+        assertEquals(
+            setOf(MediaCategory.Sensitive, MediaCategory.People),
+            FlagPolicy.categories(signals, strict),
+        )
+
+        // 0.40 is clean at Balanced, so the face wins; Strict calls it Immodest.
+        val mild = ImageSignals(nsfw = nsfw(0.40f), faces = faces(1f))
+        assertEquals(ScanCategory.People, FlagPolicy.decide(mild).category)
+        assertEquals(ScanCategory.Immodest, FlagPolicy.decide(mild, strict).category)
+
+        // 0.90 is Sensitive at Balanced; Relaxed only calls it Immodest.
+        val strong = ImageSignals(nsfw = nsfw(0.90f))
+        assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(strong).category)
+        assertEquals(setOf(MediaCategory.Immodest), FlagPolicy.categories(strong, relaxed))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun thresholdsMustKeepImmodestBelowSensitive() {
+        NudityThresholds(sensitive = 0.5f, immodest = 0.5f)
     }
 
     @Test

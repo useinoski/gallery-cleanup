@@ -77,6 +77,9 @@ private object NoCategoryRule : CategoryRule {
  * including those of siblings that already finished. Partial photo access is
  * not a [SecurityException]; MediaStore just returns the smaller library.
  *
+ * [nudity] is the cutoff pair for the whole pass. The settings screen picks
+ * it; [NudityRescore] reads it once when the pass opens.
+ *
  * At most [parallelism] images are decoded at once. The detectors hop to
  * their own dispatcher inside `classify`, so a dispatcher view would not
  * hold the bound across that hop. The [Semaphore] does. The permit is held
@@ -89,6 +92,7 @@ internal class DetectionBatchObserver(
     private val categoryRule: CategoryRule = NoCategoryRule,
     private val systemTrash: SystemTrash = SystemTrash.NONE,
     private val audioFacts: AudioFactsSource = AudioFactsSource.NONE,
+    private val nudity: NudityThresholds = FlagPolicy.BALANCED,
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -218,7 +222,7 @@ internal class DetectionBatchObserver(
         val decision = when (item.type) {
             MediaType.Video -> FlagDecision(ScanCategory.Video, RULE_CONFIDENCE, FlagPolicy.VIDEO_RULE)
             MediaType.Audio -> FlagDecision(ScanCategory.Audio, RULE_CONFIDENCE, FlagPolicy.AUDIO_RULE)
-            MediaType.Image -> FlagPolicy.decide(checkNotNull(signals))
+            MediaType.Image -> FlagPolicy.decide(checkNotNull(signals), nudity)
         }
         val result = row(item, decision)
         val categories = detectorCategories(signals, item.type)
@@ -238,7 +242,7 @@ internal class DetectionBatchObserver(
             MediaType.Image -> {
                 val image = checkNotNull(signals)
                 if (image.nsfw == null || image.faces == null || image.labels == null) null
-                else FlagPolicy.categories(image)
+                else FlagPolicy.categories(image, nudity)
             }
         }
 

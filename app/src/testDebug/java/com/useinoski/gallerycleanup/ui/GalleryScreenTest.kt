@@ -2,6 +2,10 @@ package com.useinoski.gallerycleanup.ui
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +25,8 @@ import com.useinoski.gallerycleanup.ui.home.HomeTileCounts
 import com.useinoski.gallerycleanup.ui.home.homeTiles
 import com.useinoski.gallerycleanup.ui.onboarding.OnboardingScreen
 import com.useinoski.gallerycleanup.ui.permission.PermissionGate
+import com.useinoski.gallerycleanup.ui.settings.ReviewSettingsScreen
+import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.ui.theme.GalleryTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -470,6 +476,137 @@ class GalleryScreenTest {
         compose.onAllNodesWithText("Media access was removed — grant access to continue scanning.")
             .assertCountEquals(0)
         compose.onNodeWithText("Only the photos and videos you selected are visible. These counts leave out the rest of the library.")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+    @Test
+    fun aHiddenListLeavesHomeAndSettingsOpensFromTheHeader() {
+        var settingsOpened = 0
+        val flagged = HomeTileCounts(pending = homeTiles.associateWith { 3 })
+        compose.setContent {
+            GalleryTheme {
+                HomeScreen(
+                    access = LibraryAccess(
+                        images = PermissionState.Full,
+                        videos = PermissionState.Full,
+                        audio = PermissionState.Denied,
+                    ),
+                    counts = MediaCounts(images = 20, videos = 4, music = null, otherAudio = null),
+                    audioScanningEnabled = false,
+                    loading = false,
+                    failed = false,
+                    sdkInt = 34,
+                    onSelectMore = {},
+                    onAllowAll = {},
+                    onAllowImages = {},
+                    onAllowVideos = {},
+                    onTurnOnAudio = {},
+                    onOpenSettings = {},
+                    onRetry = {},
+                    scan = ScanProgress(phase = ScanPhase.Completed, byType = emptyList(), detail = null),
+                    onStartScan = {},
+                    onCancelScan = {},
+                    flaggedCounts = flagged,
+                    hiddenCategories = setOf(MediaCategory.People, MediaCategory.Music),
+                    onOpenReviewSettings = { settingsOpened += 1 },
+                )
+            }
+        }
+        compose.onNodeWithText("Nudity: 3").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("People: 3").assertCountEquals(0)
+        compose.onAllNodesWithText("Review People").assertCountEquals(0)
+        compose.onAllNodesWithText("Music: 3").assertCountEquals(0)
+        compose.onNodeWithText("Voice notes and other audio: 3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Settings").performClick()
+        assertEquals(1, settingsOpened)
+    }
+
+    @Test
+    fun everyListHiddenSaysSoInsteadOfAnEmptyBlock() {
+        compose.setContent {
+            GalleryTheme {
+                HomeScreen(
+                    access = LibraryAccess(
+                        images = PermissionState.Full,
+                        videos = PermissionState.Full,
+                        audio = PermissionState.Denied,
+                    ),
+                    counts = MediaCounts(images = 20, videos = 4, music = null, otherAudio = null),
+                    audioScanningEnabled = false,
+                    loading = false,
+                    failed = false,
+                    sdkInt = 34,
+                    onSelectMore = {},
+                    onAllowAll = {},
+                    onAllowImages = {},
+                    onAllowVideos = {},
+                    onTurnOnAudio = {},
+                    onOpenSettings = {},
+                    onRetry = {},
+                    scan = ScanProgress(phase = ScanPhase.Completed, byType = emptyList(), detail = null),
+                    onStartScan = {},
+                    onCancelScan = {},
+                    hiddenCategories = homeTiles.toSet(),
+                )
+            }
+        }
+        compose.onNodeWithText("Every list is turned off in Settings.").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Nudity: 0").assertCountEquals(0)
+    }
+
+    @Test
+    fun settingsTogglesListsAndPicksAStrictness() {
+        val shown = mutableListOf<Pair<MediaCategory, Boolean>>()
+        val picked = mutableListOf<NudityStrictness>()
+        var backs = 0
+        compose.setContent {
+            GalleryTheme {
+                ReviewSettingsScreen(
+                    hiddenCategories = setOf(MediaCategory.People),
+                    nudityStrictness = NudityStrictness.Balanced,
+                    rescorePending = false,
+                    onCategoryShown = { category, on -> shown += category to on },
+                    onNudityStrictness = { level -> picked += level },
+                    onBack = { backs += 1 },
+                )
+            }
+        }
+        compose.onNodeWithText("Nudity").assertIsOn()
+        compose.onNodeWithText("People").assertIsOff()
+        compose.onNodeWithText("Nudity").performClick()
+        compose.onNodeWithText("People").performClick()
+        assertEquals(
+            listOf(MediaCategory.Sensitive to false, MediaCategory.People to true),
+            shown,
+        )
+
+        compose.onNodeWithText("Balanced", substring = true).assertIsSelected()
+        compose.onNodeWithText("Strict", substring = true).performScrollTo().assertIsNotSelected()
+        compose.onNodeWithText("Strict", substring = true).performClick()
+        assertEquals(listOf(NudityStrictness.Strict), picked)
+        compose.onAllNodesWithText("Your lists still use the previous setting", substring = true)
+            .assertCountEquals(0)
+
+        compose.onNodeWithText("Back").performClick()
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun aPendingStrictnessTellsTheUserToScanAgain() {
+        compose.setContent {
+            GalleryTheme {
+                ReviewSettingsScreen(
+                    hiddenCategories = emptySet(),
+                    nudityStrictness = NudityStrictness.Strict,
+                    rescorePending = true,
+                    onCategoryShown = { _, _ -> },
+                    onNudityStrictness = {},
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Strict", substring = true).assertIsSelected()
+        compose.onNodeWithText("Your lists still use the previous setting", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
     }

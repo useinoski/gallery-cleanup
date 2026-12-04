@@ -12,6 +12,7 @@ import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
+import com.useinoski.gallerycleanup.settings.NudityStrictness
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -48,6 +49,20 @@ class DetectionBatchCategoriesTest {
         assertEquals(key, analysis.failureBatches.single().single().key)
         assertEquals(previous, analysis.categoriesByKey[key])
         assertTrue(analysis.categoryReplacements.isEmpty())
+    }
+
+    @Test
+    fun theObserverUsesThePassNudityCutoffs() = runTest {
+        val item = recentItem(1)
+        val key = MediaKey(item.type, item.id)
+
+        observer { signals(nsfw = 0.40f) }.onBatch(listOf(item))
+        assertEquals(emptySet<MediaCategory>(), analysis.categoriesByKey[key])
+
+        val strict = FlagPolicy.thresholds(NudityStrictness.Strict)
+        observer(nudity = strict) { signals(nsfw = 0.40f) }.onBatch(listOf(item))
+        assertEquals(setOf(MediaCategory.Immodest), analysis.categoriesByKey[key])
+        assertEquals(ScanCategory.Immodest, analysis.upserted.last().category)
     }
 
     @Test
@@ -325,12 +340,14 @@ class DetectionBatchCategoriesTest {
     private fun observer(
         records: AnalysisRecords = analysis,
         audioFacts: AudioFactsSource = AudioFactsSource.NONE,
+        nudity: NudityThresholds = FlagPolicy.BALANCED,
         classify: suspend (MediaItem) -> ImageSignals,
     ) = DetectionBatchObserver(
         results = records,
         parallelism = 1,
         categoryRule = standardCategoryRules(clock),
         audioFacts = audioFacts,
+        nudity = nudity,
         classifyImage = classify,
     )
 

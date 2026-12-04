@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -63,17 +64,27 @@ fun HomeScreen(
     onCancelScan: () -> Unit,
     flaggedCounts: HomeTileCounts = emptyHomeTileCounts(),
     onOpenReview: (MediaCategory) -> Unit = {},
+    hiddenCategories: Set<MediaCategory> = emptySet(),
+    onOpenReviewSettings: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 28.dp),
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            // onOpenSettings is the system app-info page for permissions.
+            // This one is the app's own review settings screen.
+            TextButton(onClick = onOpenReviewSettings) {
+                Text(stringResource(R.string.settings_open))
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.home_title),
@@ -109,6 +120,7 @@ fun HomeScreen(
             scan = scan,
             workActive = workActive,
             flaggedCounts = flaggedCounts,
+            visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories },
             onStartScan = onStartScan,
             onCancelScan = onCancelScan,
             onOpenReview = onOpenReview,
@@ -150,6 +162,7 @@ private fun ScanCard(
     scan: ScanProgress,
     workActive: Boolean,
     flaggedCounts: HomeTileCounts,
+    visibleTiles: List<MediaCategory>,
     onStartScan: () -> Unit,
     onCancelScan: () -> Unit,
     onOpenReview: (MediaCategory) -> Unit,
@@ -195,8 +208,8 @@ private fun ScanCard(
                     )
                 }
             }
-            if (scan.phase != ScanPhase.Idle || flaggedCounts.flagged > 0) {
-                FlaggedCounts(flaggedCounts, onOpenReview)
+            if (scan.phase != ScanPhase.Idle || flaggedCounts.flaggedIn(visibleTiles) > 0) {
+                FlaggedCounts(flaggedCounts, visibleTiles, onOpenReview)
             }
             Spacer(Modifier.height(12.dp))
             if (running) {
@@ -227,6 +240,7 @@ private fun ScanCard(
 @Composable
 private fun FlaggedCounts(
     counts: HomeTileCounts,
+    visibleTiles: List<MediaCategory>,
     onOpenReview: (MediaCategory) -> Unit,
 ) {
     Spacer(Modifier.height(12.dp))
@@ -235,7 +249,15 @@ private fun FlaggedCounts(
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    homeTiles.forEach { category ->
+    if (visibleTiles.isEmpty()) {
+        Text(
+            text = stringResource(R.string.flagged_all_hidden),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    visibleTiles.forEach { category ->
         val count = counts[category]
         Text(
             text = stringResource(
@@ -255,7 +277,7 @@ private fun FlaggedCounts(
 }
 
 @Suppress("DEPRECATION")
-private fun categoryLabel(category: MediaCategory): Int = when (category) {
+internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.Sensitive -> R.string.category_nudity
     MediaCategory.Immodest -> R.string.category_suggestive
     MediaCategory.Experimental -> R.string.category_alcohol_gambling

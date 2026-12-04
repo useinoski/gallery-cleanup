@@ -39,4 +39,7 @@ data class HomeTileCounts(
 
     val flagged: Int
         get() = homeTiles.sumOf { tile -> pending.getValue(tile) }
+
+    /** The sum over [tiles] only, for when some lists are turned off. */
+    fun flaggedIn(tiles: Collection<MediaCategory>): Int = tiles.sumOf { tile -> pending.getValue(tile) }
 }

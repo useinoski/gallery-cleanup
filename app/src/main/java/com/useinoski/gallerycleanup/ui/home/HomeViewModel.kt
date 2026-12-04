@@ -6,11 +6,15 @@ import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.media.MediaRepository
 import com.useinoski.gallerycleanup.media.ReadableMedia
 import com.useinoski.gallerycleanup.model.LibraryAccess
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.ScanProgress
 import com.useinoski.gallerycleanup.model.ScanRun
 import com.useinoski.gallerycleanup.prefs.AudioScanStore
 import com.useinoski.gallerycleanup.prefs.OnboardingStore
 import com.useinoski.gallerycleanup.scan.ScanControls
+import com.useinoski.gallerycleanup.settings.MemoryReviewSettings
+import com.useinoski.gallerycleanup.settings.NudityStrictness
+import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +36,15 @@ data class AppUiState(
     val scan: ScanProgress = ScanProgress.from(ScanRun.IDLE),
     val scanWorkActive: Boolean = false,
     val flaggedCounts: HomeTileCounts = emptyHomeTileCounts(),
-)
+    val hiddenCategories: Set<MediaCategory> = emptySet(),
+    val nudityStrictness: NudityStrictness = NudityStrictness.DEFAULT,
+    /** The stored lists still use another strictness. The next scan rescores photos. */
+    val nudityRescorePending: Boolean = false,
+) {
+    /** Home tiles the user has not turned off, in Home order. */
+    val visibleTiles: List<MediaCategory>
+        get() = homeTiles.filter { tile -> tile !in hiddenCategories }
+}
 
 /**
  * Owns the onboarding flag, the audio opt-in, and the latest counts.
@@ -48,6 +60,12 @@ data class AppUiState(
  * [flaggedCounts] supplies one pending count per Home tile from the same
  * sources as the review lists. The collector writes each emission into
  * [state]. A new screen reads the current value without waiting for a scan write.
+ *
+ * [settings] holds the review settings screen's choices. Hiding a category
+ * changes only what Home shows. The strictness is read by the next scan, in
+ * the worker, so [AppUiState.nudityRescorePending] is re-read whenever the
+ * scan progress or the work state changes: that is when a finished rescore
+ * clears it.
  */
 class HomeViewModel(
     private val repository: MediaRepository,
@@ -55,12 +73,16 @@ class HomeViewModel(
     private val audioScanStore: AudioScanStore,
     private val scans: ScanControls,
     private val flaggedCounts: Flow<HomeTileCounts> = flowOf(emptyHomeTileCounts()),
+    private val settings: ReviewSettingsStore = MemoryReviewSettings(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
         AppUiState(
             showOnboarding = !onboardingStore.isComplete(),
             audioScanningEnabled = audioScanStore.isEnabled(),
+            hiddenCategories = settings.hiddenCategories(),
+            nudityStrictness = settings.nudityStrictness(),
+            nudityRescorePending = rescorePending(),
         ),
     )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
@@ -70,12 +92,19 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             scans.progress.collect { progress ->
-                _state.update { current -> current.copy(scan = progress) }
+                _state.update { current ->
+                    current.copy(scan = progress, nudityRescorePending = rescorePending())
+                }
             }
         }
         viewModelScope.launch {
             scans.workActive.collect { active ->
-                _state.update { current -> current.copy(scanWorkActive = active) }
+                // The worker records the new strictness after the run is
+                // saved Completed, so the progress emission can arrive
+                // first. The work ending is the later signal.
+                _state.update { current ->
+                    current.copy(scanWorkActive = active, nudityRescorePending = rescorePending())
+                }
             }
         }
         viewModelScope.launch {
@@ -118,6 +147,22 @@ class HomeViewModel(
         audioScanStore.setEnabled(enabled)
         _state.update { current -> current.copy(audioScanningEnabled = enabled) }
     }
+
+    fun setCategoryShown(category: MediaCategory, shown: Boolean) {
+        settings.setCategoryShown(category, shown)
+        _state.update { current -> current.copy(hiddenCategories = settings.hiddenCategories()) }
+    }
+
+    /** Takes effect on the next scan. Nothing is rescanned from here. */
+    fun setNudityStrictness(strictness: NudityStrictness) {
+        settings.setNudityStrictness(strictness)
+        _state.update { current ->
+            current.copy(nudityStrictness = strictness, nudityRescorePending = rescorePending())
+        }
+    }
+
+    private fun rescorePending(): Boolean =
+        settings.nudityStrictness() != settings.scoredNudityStrictness()
 
     fun refresh(access: LibraryAccess) {
         loadJob?.cancel()

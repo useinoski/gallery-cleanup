@@ -57,15 +57,17 @@ internal object ScanRuntime {
         val records = RoomAnalysisRecords(results)
         val classifier = OnDeviceImageClassifier(appContext)
         try {
+            val preferences = GalleryPreferences(
+                appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
+            )
+            val nudity = NudityRescore(preferences)
             val observer = DetectionBatchObserver(
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
                 systemTrash = MediaStoreSystemTrash(appContext.contentResolver),
                 audioFacts = MediaStoreAudioFacts(appContext.contentResolver),
+                nudity = nudity.thresholds,
                 classifyImage = classifier::classify,
-            )
-            val preferences = GalleryPreferences(
-                appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
             )
             val access = ReadableLibrary(
                 sdkInt = Build.VERSION.SDK_INT,
@@ -87,14 +89,17 @@ internal object ScanRuntime {
             val rescan = PendingRescan(
                 records = records,
                 runs = results,
-                currentModelVersions = classifier.currentModelVersions(),
+                currentModelVersions = nudity.rescanVersions(classifier.currentModelVersions()),
                 resolvePresent = results::presentItems,
                 observer = observer,
             )
             return LibraryScan.Pass(
                 scanner = scanner,
                 detectors = classifier,
-                afterPass = rescan::afterPass,
+                afterPass = {
+                    rescan.afterPass()
+                    nudity.afterRescan(results)
+                },
                 runs = results,
             )
         } catch (failure: Exception) {

@@ -29,6 +29,7 @@ fun homeViewModelFactory(context: Context): ViewModelProvider.Factory {
                     audioScanStore = preferences,
                     scans = WorkManagerScanControls(appContext),
                     flaggedCounts = observeHomePendingCounts(store),
+                    settings = preferences,
                 ) as T
             }
             error("Unknown ViewModel: $modelClass")

@@ -1,6 +1,9 @@
 package com.useinoski.gallerycleanup.prefs
 
 import android.content.SharedPreferences
+import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.settings.NudityStrictness
+import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
 
 internal const val GALLERY_PREFS = "gallery_cleanup"
 
@@ -15,7 +18,7 @@ internal const val GALLERY_PREFS = "gallery_cleanup"
  */
 class GalleryPreferences(
     private val prefs: SharedPreferences,
-) : OnboardingStore, AudioScanStore, AskedPermissionStore {
+) : OnboardingStore, AudioScanStore, AskedPermissionStore, ReviewSettingsStore {
 
     override fun isComplete(): Boolean = prefs.getBoolean(KEY_ONBOARDING, false)
 
@@ -41,9 +44,43 @@ class GalleryPreferences(
 
     private fun asked(): Set<String> = prefs.getStringSet(KEY_ASKED, emptySet()).orEmpty().toSet()
 
+    /** Stored as [MediaCategory.id]. An id this build does not know is ignored. */
+    override fun hiddenCategories(): Set<MediaCategory> =
+        hiddenIds().mapNotNullTo(LinkedHashSet()) { id -> MediaCategory.fromId(id) }
+
+    override fun setCategoryShown(category: MediaCategory, shown: Boolean) {
+        val ids = if (shown) hiddenIds() - category.id else hiddenIds() + category.id
+        prefs.edit().putStringSet(KEY_HIDDEN_CATEGORIES, ids).commit()
+    }
+
+    private fun hiddenIds(): Set<String> =
+        prefs.getStringSet(KEY_HIDDEN_CATEGORIES, emptySet()).orEmpty().toSet()
+
+    override fun nudityStrictness(): NudityStrictness =
+        NudityStrictness.fromId(prefs.getString(KEY_NUDITY_STRICTNESS, null))
+
+    override fun setNudityStrictness(strictness: NudityStrictness) {
+        prefs.edit().putString(KEY_NUDITY_STRICTNESS, strictness.id).commit()
+    }
+
+    /**
+     * Missing means the rows predate this setting, and those were scored
+     * with [NudityStrictness.DEFAULT]. A fresh install has no rows, so the
+     * same answer is right there too.
+     */
+    override fun scoredNudityStrictness(): NudityStrictness =
+        NudityStrictness.fromId(prefs.getString(KEY_NUDITY_SCORED, null))
+
+    override fun markNudityStrictnessScored(strictness: NudityStrictness) {
+        prefs.edit().putString(KEY_NUDITY_SCORED, strictness.id).commit()
+    }
+
     private companion object {
         const val KEY_ONBOARDING = "onboarding_complete"
         const val KEY_AUDIO = "audio_scanning_enabled"
         const val KEY_ASKED = "asked_permissions"
+        const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
+        const val KEY_NUDITY_STRICTNESS = "nudity_strictness"
+        const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
     }
 }
