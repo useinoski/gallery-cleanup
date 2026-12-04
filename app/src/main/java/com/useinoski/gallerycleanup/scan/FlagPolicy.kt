@@ -98,6 +98,13 @@ internal object FlagPolicy {
      * version is outdated and the rescan pass scores it once.
      */
     const val VIDEO_RULE = "video-manual-review|v1"
+
+    /**
+     * A video seen while video scanning was switched off. Nothing was
+     * decoded and its review lists are left as they were. This version is
+     * never current, so the first scan with videos on scores it.
+     */
+    const val VIDEO_SKIPPED = "video-skipped|v1"
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
     const val AUDIO_RULE = "audio-manual-review|v2"
