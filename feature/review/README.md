@@ -29,4 +29,6 @@ Rotation: the ViewModel survives, so the chain continues. Process death: the cur
 
 `ReviewRoute` sets `FLAG_SECURE` on the host window while it is composed and clears the flag on dispose. Home is screenshot-able.
 
-Trash and the locked folder are not in this module. Do not request `MANAGE_EXTERNAL_STORAGE` or `MANAGE_MEDIA`. Do not add `INTERNET`.
+**Lock** sits between Trash and Keep (the selection bar has two rows: Select all and Clear, then Trash, Lock, Keep). After a confirmation that says the locked folder is not backed up and is deleted with the app, `LockCoordinator` copies the visible selection into the locked folder in batches of at most 100 (`MAX_LOCK_BATCH`), with a "Copying N of M" bar, then asks the system to delete the originals with `MediaStore.createDeleteRequest` through its own launcher. RESULT_OK commits the copies and drops those review rows (`RoomScanResultStore.remove`); anything else discards the copies and leaves the originals and the selection alone. Files already gone are skipped through the same `UriExists` check. The batch whose dialog is open is saved in the `SavedStateHandle` (`review.lockStaged`, `review.lockKeys`), so a result after process death still commits or discards the right copies; later batches are not restored and stay selected. Keep, Trash and Lock are disabled while either chain runs. Storage, recovery, and the folder screen are in `:feature:locked` (see its README).
+
+Do not request `MANAGE_EXTERNAL_STORAGE` or `MANAGE_MEDIA`. Do not add `INTERNET`.

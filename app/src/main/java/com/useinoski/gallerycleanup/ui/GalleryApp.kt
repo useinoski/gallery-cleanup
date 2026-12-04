@@ -39,6 +39,7 @@ import com.useinoski.gallerycleanup.permission.DevicePermissionReader
 import com.useinoski.gallerycleanup.permission.openAppSettings
 import com.useinoski.gallerycleanup.prefs.GalleryPreferences
 import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
+import com.useinoski.gallerycleanup.locked.LockedFolderRoute
 import com.useinoski.gallerycleanup.review.ReviewRoute
 import com.useinoski.gallerycleanup.ui.home.HomeScreen
 import com.useinoski.gallerycleanup.ui.home.HomeViewModel
@@ -78,6 +79,9 @@ fun GalleryApp(
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     // Open-source notices, opened from Settings. Back returns to Settings.
     var noticesOpen by rememberSaveable { mutableStateOf(false) }
+    // The locked folder, opened from Home. Saved so a rotation stays there;
+    // the folder itself asks for the screen lock again after process death.
+    var lockedOpen by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -128,7 +132,11 @@ fun GalleryApp(
                     val openReview = reviewCategoryId
                         ?.let { id -> MediaCategory.fromId(id) }
                         ?.takeIf { category -> category in state.visibleTiles }
-                    if (settingsOpen && noticesOpen) {
+                    if (lockedOpen) {
+                        // LockedFolderRoute handles back itself (viewer,
+                        // then selection, then this lambda).
+                        LockedFolderRoute(onBack = { lockedOpen = false })
+                    } else if (settingsOpen && noticesOpen) {
                         BackHandler { noticesOpen = false }
                         NoticesRoute(onBack = { noticesOpen = false })
                     } else if (settingsOpen) {
@@ -197,6 +205,7 @@ fun GalleryApp(
                             onOpenReview = { category -> reviewCategoryId = category.id },
                             hiddenCategories = state.hiddenCategories,
                             onOpenReviewSettings = { settingsOpen = true },
+                            onOpenLockedFolder = { lockedOpen = true },
                         )
                     }
                 }

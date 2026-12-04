@@ -21,6 +21,14 @@
     <string name="review_undo">Undo</string>
     <string name="review_keep_failed">Couldn\'t keep items. Try again.</string>
     <string name="review_undo_failed">Couldn\'t undo.</string>
+    <string name="review_lock">Lock</string>
+    <string name="review_lock_title">Move %1$,d items to the locked folder?</string>
+    <string name="review_lock_body">They will be copied into Gallery Cleanup and then deleted from your gallery and other apps. Android asks you to allow the delete next. Only your screen lock opens the locked folder.\n\nThe locked folder is not backed up. Uninstalling Gallery Cleanup or clearing its storage deletes everything in it.</string>
+    <string name="review_lock_confirm">Move</string>
+    <string name="review_lock_cancel">Cancel</string>
+    <string name="review_lock_copying">Copying %1$,d of %2$,d…</string>
+    <string name="review_locked">%1$,d moved to the locked folder</string>
+    <string name="review_lock_failed">Couldn\'t move items to the locked folder. Check free space and try again.</string>
 
     <string name="review_category_nudity">Nudity</string>
     <string name="review_category_suggestive">Suggestive</string>

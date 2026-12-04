@@ -51,6 +51,7 @@ Uninstall the debug build first if Android refuses the install: the debug key an
 3. The review lists open, thumbnails blur, Keep and Trash work.
 4. Settings opens and a strictness change sticks after closing the app.
 5. Settings > **Open-source notices** shows the notices text (the model licence and ML Kit terms).
+6. Lock two items from a review list, open **Locked folder** on Home, unlock, open one, then **Move out** one of them.
 
 If something crashes, copy the stack trace from Logcat into the thread. The fix is usually one `-keep` line in `app/proguard-rules.pro`.
 
@@ -76,7 +77,8 @@ Play needs a public URL. The text is in [privacy-policy.md](privacy-policy.md). 
 - Does your app collect or share any of the required user data types? **No.**
 - Reason: photos, videos and audio are read and analysed on the phone only. Play's definition of "collect" is data sent off the device. The app has no `INTERNET` permission, and the build fails if a library adds one.
 - Is all user data encrypted in transit? Not applicable (nothing is transmitted). If the form forces an answer, the "no data collected" path skips it.
-- Do you provide a way for users to request that their data is deleted? Not applicable. Uninstalling removes everything the app stored; say this in the policy.
+- Do you provide a way for users to request that their data is deleted? Not applicable. Uninstalling removes everything the app stored, including the locked folder; the policy says this.
+- The locked folder uses `USE_BIOMETRIC` to show the phone's own unlock sheet. It is a normal permission with no declaration form, and the app never receives biometric data, only Android's yes or no.
 
 ### Photo and video permissions declaration
 
@@ -85,7 +87,7 @@ The app declares `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`, so the declaration 
 - Core use case: **Gallery / photo management** (the app's main purpose is to find and remove unwanted items across the whole library).
 - Why the photo picker is not enough (paste):
 
-  > Gallery Cleanup scans the user's whole photo and video library on the device to find items they may want to remove, such as old files and photos flagged as nudity or immodest, and shows them for review. The user then keeps each item or sends it to the system trash through Android's own confirmation dialog. This needs persistent access to the full library: the photo picker returns a one-time selection chosen by the user and cannot list or re-scan the library, so the app could not find anything the user did not already know about. Everything is processed on the device; the app has no internet permission and uploads nothing. If the user grants access to selected photos only, the app scans just those and offers "Select more" and "Allow all".
+  > Gallery Cleanup scans the user's whole photo and video library on the device to find items they may want to remove, such as old files and photos flagged as nudity or immodest, and shows them for review. The user then keeps each item, sends it to the system trash, or moves it to a private locked folder inside the app, each through Android's own confirmation dialog. This needs persistent access to the full library: the photo picker returns a one-time selection chosen by the user and cannot list or re-scan the library, so the app could not find anything the user did not already know about. Everything is processed on the device; the app has no internet permission and uploads nothing. If the user grants access to selected photos only, the app scans just those and offers "Select more" and "Allow all".
 
 - Demo video (unlisted YouTube link, 30 to 60 seconds, recorded on the A56 with the screen recorder):
   1. Open the app from a fresh install. Show the privacy promise screen.

@@ -74,6 +74,7 @@ dependencies {
     implementation(project(":core:media"))
     implementation(project(":core:data"))
     implementation(project(":feature:review"))
+    implementation(project(":feature:locked"))
     implementation(project(":detection"))
 
     implementation(libs.androidx.core.ktx)
