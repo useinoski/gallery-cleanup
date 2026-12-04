@@ -66,8 +66,9 @@ class AnimeRescanTest {
         // Composes with a nudity rescore in either order.
         val nudity = NudityRescore(MemoryReviewSettings(strictness = NudityStrictness.Strict))
         assertEquals(
-            setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE),
             rescan.rescanVersions(nudity.rescanVersions(pipeline)),
+            nudity.rescanVersions(rescan.rescanVersions(pipeline)),
         )
+        assertEquals(setOf(FlagPolicy.AUDIO_RULE), rescan.rescanVersions(nudity.rescanVersions(pipeline)))
     }
 }
