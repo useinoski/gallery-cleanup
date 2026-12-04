@@ -5,6 +5,8 @@ import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.media.AudioFacts
+import com.useinoski.gallerycleanup.media.AudioFactsSource
 import com.useinoski.gallerycleanup.media.category.standardCategoryRules
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
@@ -17,9 +19,11 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -164,12 +168,12 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
-    fun recentVideoHasVideosAndRecentAudioHasNoCategories() = runTest {
+    fun recentVideoHasVideosAndAudioWithNoFlagsIsOtherAudio() = runTest {
         val video = recentItem(1, MediaType.Video)
         val audio = recentItem(1, MediaType.Audio)
         val expected = mapOf(
             MediaKey(video.type, video.id) to setOf(MediaCategory.Videos),
-            MediaKey(audio.type, audio.id) to emptySet(),
+            MediaKey(audio.type, audio.id) to setOf(MediaCategory.OtherAudio),
         )
 
         observer { error("only images need the classifier") }.onBatch(listOf(video, audio))
@@ -177,6 +181,86 @@ class DetectionBatchCategoriesTest {
         assertEquals(expected, analysis.categoriesByKey)
         assertEquals(expected, analysis.categoryReplacements.toMap())
         assertEquals(2, analysis.categoryReplacements.size)
+    }
+
+    @Test
+    fun audioIsSplitIntoMusicAndVoiceNotesFromOneLookup() = runTest {
+        val song = recentAudio(1, "Music/Album/", "01 Track.mp3", "audio/mpeg")
+        val voiceNote = recentAudio(
+            2,
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/202648/",
+            "PTT-20261126-WA0001.opus",
+            "audio/ogg",
+        )
+        val memo = recentAudio(3, "Recordings/Voice Recorder/", "Voice 001.m4a", "audio/mp4")
+        val ringtone = recentAudio(4, "Ringtones/", "Bell.ogg", "audio/ogg")
+        val video = recentItem(5, MediaType.Video)
+        val lookups = mutableListOf<Set<Long>>()
+        val facts = AudioFactsSource { ids ->
+            lookups += ids.toSet()
+            mapOf(
+                1L to AudioFacts(isMusic = true, isRecording = false),
+                // Indexed as music by the phone, but it is a voice note.
+                2L to AudioFacts(isMusic = true, isRecording = false),
+                3L to AudioFacts(isMusic = false, isRecording = true),
+                4L to AudioFacts(isMusic = false, isRecording = false),
+            )
+        }
+
+        observer(audioFacts = facts) { error("only images need the classifier") }
+            .onBatch(listOf(song, voiceNote, memo, ringtone, video))
+
+        assertEquals(listOf(setOf(1L, 2L, 3L, 4L)), lookups)
+        assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[MediaKey(MediaType.Audio, 1)])
+        assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 2)])
+        assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 3)])
+        assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 4)])
+        assertEquals(setOf(MediaCategory.Videos), analysis.categoriesByKey[MediaKey(MediaType.Video, 5)])
+        analysis.upserted.filter { it.mediaType == MediaType.Audio }.forEach { row ->
+            assertEquals(ScanCategory.Audio, row.category)
+            assertEquals(FlagPolicy.AUDIO_RULE, row.modelVersion)
+        }
+    }
+
+    @Test
+    fun aPageWithNoAudioDoesNotLookUpAudioFlags() = runTest {
+        val facts = AudioFactsSource { error("no audio in this page") }
+
+        observer(audioFacts = facts) { signals() }
+            .onBatch(listOf(recentItem(1), recentItem(2, MediaType.Video)))
+
+        assertEquals(2, analysis.upserted.size)
+        assertTrue(analysis.failureBatches.isEmpty())
+    }
+
+    @Test
+    fun aFailedAudioLookupRecordsTheAudioAsFailedAndKeepsTheRest() = runTest {
+        val audio = recentAudio(1, "Music/", "song.mp3", "audio/mpeg")
+        val video = recentItem(2, MediaType.Video)
+        val key = MediaKey(audio.type, audio.id)
+        analysis.categoriesByKey[key] = setOf(MediaCategory.Music)
+        val facts = AudioFactsSource { error("provider crashed") }
+
+        observer(audioFacts = facts) { error("only images need the classifier") }
+            .onBatch(listOf(audio, video))
+
+        assertEquals(listOf(key), analysis.failureBatches.single().map { it.key })
+        assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[key])
+        assertEquals(listOf(MediaKey(MediaType.Video, 2)), analysis.upserted.map { it.key })
+    }
+
+    @Test
+    fun aRevokedAudioLookupStopsThePage() {
+        val audio = recentAudio(1, "Music/", "song.mp3", "audio/mpeg")
+        val facts = AudioFactsSource { throw SecurityException("audio access revoked") }
+        val observer = observer(audioFacts = facts) { signals() }
+
+        assertThrows(SecurityException::class.java) {
+            runBlocking { observer.onBatch(listOf(recentItem(2), audio)) }
+        }
+
+        assertTrue(analysis.upserted.isEmpty())
+        assertTrue(analysis.failureBatches.isEmpty())
     }
 
     @Test
@@ -240,16 +324,21 @@ class DetectionBatchCategoriesTest {
 
     private fun observer(
         records: AnalysisRecords = analysis,
+        audioFacts: AudioFactsSource = AudioFactsSource.NONE,
         classify: suspend (MediaItem) -> ImageSignals,
     ) = DetectionBatchObserver(
         results = records,
         parallelism = 1,
         categoryRule = standardCategoryRules(clock),
+        audioFacts = audioFacts,
         classifyImage = classify,
     )
 
     private fun recentItem(id: Long, type: MediaType = MediaType.Image): MediaItem =
         testItem(id, type).copy(dateAdded = clock.instant().epochSecond)
+
+    private fun recentAudio(id: Long, folder: String, name: String, mime: String): MediaItem =
+        recentItem(id, MediaType.Audio).copy(path = folder + name, mimeType = mime)
 
     private fun signals(nsfw: Float = 0.20f, faces: Float = 0f, meme: Float = 0f): ImageSignals =
         peopleSignals(faces).copy(

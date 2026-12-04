@@ -4,6 +4,8 @@ import android.util.Log
 import com.useinoski.gallerycleanup.data.AnalysisFailure
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
+import com.useinoski.gallerycleanup.media.AudioFacts
+import com.useinoski.gallerycleanup.media.AudioFactsSource
 import com.useinoski.gallerycleanup.media.ScanBatchObserver
 import com.useinoski.gallerycleanup.media.category.toRuleMetadata
 import com.useinoski.gallerycleanup.model.CategoryRule
@@ -54,6 +56,15 @@ private object NoCategoryRule : CategoryRule {
  * scores as clean is still [ScanCategory.Unflagged] with [FlagPolicy.NONE],
  * written by [AnalysisRecords.upsert].
  *
+ * Audio is split into Music and OtherAudio by [categoryRule], which needs
+ * IS_MUSIC and IS_RECORDING. [MediaItem] does not carry them, so the page
+ * makes ONE [AudioFactsSource.facts] call for all its audio ids before any
+ * item is classified. The rescan pass rebuilds items from Room, so it gets
+ * the flags the same way. If that lookup throws a [SecurityException] the
+ * page stops as access revoked. Any other failure records each audio item in
+ * the page as failed (so it is tried again later) and the photos and videos
+ * in the page still go through.
+ *
  * A scored item replaces its category rows, even when no categories match.
  * If an image detector fails, the review row still uses the available scores
  * and the existing category rows are preserved.
@@ -77,6 +88,7 @@ internal class DetectionBatchObserver(
     private val clock: () -> Long = System::currentTimeMillis,
     private val categoryRule: CategoryRule = NoCategoryRule,
     private val systemTrash: SystemTrash = SystemTrash.NONE,
+    private val audioFacts: AudioFactsSource = AudioFactsSource.NONE,
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -99,6 +111,7 @@ internal class DetectionBatchObserver(
             if (key !in kept) pending += item
         }
         if (pending.isEmpty()) return
+        val audio = lookUpAudio(pending)
         val revoked = AtomicReference<SecurityException?>(null)
         val outcomes = ArrayList<ItemOutcome>(pending.size)
         val sink = Mutex()
@@ -111,7 +124,7 @@ internal class DetectionBatchObserver(
                         coroutineContext.ensureActive()
                         if (revoked.get() != null) return@withPermit
                         try {
-                            val scored = toResult(item)
+                            val scored = toResult(item, audio)
                             sink.withLock {
                                 if (revoked.get() == null) outcomes += scored
                             }
@@ -175,7 +188,32 @@ internal class DetectionBatchObserver(
         results.restoreTrashed(trashedRows - stillInTrash)
     }
 
-    private suspend fun toResult(item: MediaItem): ItemOutcome.Scored {
+    /**
+     * One lookup for every audio item in the page. A failure other than
+     * cancel or [SecurityException] is kept in the [Result] and rethrown per
+     * audio item in [toResult], which records that item as failed.
+     */
+    private suspend fun lookUpAudio(items: List<MediaItem>): Result<Map<Long, AudioFacts>> {
+        val ids = items.mapNotNull { item -> if (item.type == MediaType.Audio) item.id else null }
+        if (ids.isEmpty()) return Result.success(emptyMap())
+        return try {
+            Result.success(audioFacts.facts(ids))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (revoked: SecurityException) {
+            throw revoked
+        } catch (failure: Exception) {
+            Log.w(TAG, "audio flag lookup failed for ${ids.size} items", failure)
+            Result.failure(failure)
+        }
+    }
+
+    private suspend fun toResult(item: MediaItem, audio: Result<Map<Long, AudioFacts>>): ItemOutcome.Scored {
+        val facts = if (item.type == MediaType.Audio) {
+            audio.getOrThrow()[item.id] ?: AudioFacts.NONE
+        } else {
+            AudioFacts.NONE
+        }
         val signals = if (item.type == MediaType.Image) classifyImage(item) else null
         val decision = when (item.type) {
             MediaType.Video -> FlagDecision(ScanCategory.Video, RULE_CONFIDENCE, FlagPolicy.VIDEO_RULE)
@@ -184,12 +222,13 @@ internal class DetectionBatchObserver(
         }
         val result = row(item, decision)
         val categories = detectorCategories(signals, item.type)
-            ?.let { it + categoryRule.categorize(item.toRuleMetadata()) }
+            ?.let { it + categoryRule.categorize(item.toRuleMetadata(facts)) }
         return ItemOutcome.Scored(result, categories)
     }
 
     /**
-     * Music and other audio categories need `IS_MUSIC` in [MediaItem].
+     * Categories from the detectors and the media type. Music and OtherAudio
+     * come from [categoryRule], not from here.
      * A null set preserves the category rows when an image detector fails.
      */
     private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =

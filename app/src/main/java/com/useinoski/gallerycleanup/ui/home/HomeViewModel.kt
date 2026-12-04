@@ -2,8 +2,6 @@ package com.useinoski.gallerycleanup.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.useinoski.gallerycleanup.data.CategoryCounts
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.media.MediaRepository
 import com.useinoski.gallerycleanup.media.ReadableMedia
@@ -33,7 +31,7 @@ data class AppUiState(
     val failed: Boolean = false,
     val scan: ScanProgress = ScanProgress.from(ScanRun.IDLE),
     val scanWorkActive: Boolean = false,
-    val flaggedCounts: CategoryCounts = emptyCategoryCounts(),
+    val flaggedCounts: HomeTileCounts = emptyHomeTileCounts(),
 )
 
 /**
@@ -47,7 +45,7 @@ data class AppUiState(
  * [state] is a StateFlow. Unlike a one-shot callback, it always has a current
  * value, so a new collector (a rotated screen) gets the latest counts immediately.
  *
- * [flaggedCounts] supplies one pending count per category from the same
+ * [flaggedCounts] supplies one pending count per Home tile from the same
  * sources as the review lists. The collector writes each emission into
  * [state]. A new screen reads the current value without waiting for a scan write.
  */
@@ -56,7 +54,7 @@ class HomeViewModel(
     private val onboardingStore: OnboardingStore,
     private val audioScanStore: AudioScanStore,
     private val scans: ScanControls,
-    private val flaggedCounts: Flow<CategoryCounts> = flowOf(emptyCategoryCounts()),
+    private val flaggedCounts: Flow<HomeTileCounts> = flowOf(emptyHomeTileCounts()),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -160,6 +158,6 @@ class HomeViewModel(
     }
 }
 
-/** Every category, all zeros. Room replaces this once a collector starts. */
-fun emptyCategoryCounts(): CategoryCounts =
-    CategoryCounts(pending = ScanCategory.entries.associateWith { 0 })
+/** Every Home tile, all zeros. Room replaces this once a collector starts. */
+fun emptyHomeTileCounts(): HomeTileCounts =
+    HomeTileCounts(pending = homeTiles.associateWith { 0 })

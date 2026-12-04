@@ -28,11 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.useinoski.gallerycleanup.R
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.media.AccessRequest
 import com.useinoski.gallerycleanup.media.AudioScanRequest
 import com.useinoski.gallerycleanup.media.audioScanRequest
 import com.useinoski.gallerycleanup.media.permissionsToRequest
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.PermissionState
 import com.useinoski.gallerycleanup.permission.DevicePermissionReader
 import com.useinoski.gallerycleanup.permission.openAppSettings
@@ -41,6 +41,7 @@ import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
 import com.useinoski.gallerycleanup.review.ReviewRoute
 import com.useinoski.gallerycleanup.ui.home.HomeScreen
 import com.useinoski.gallerycleanup.ui.home.HomeViewModel
+import com.useinoski.gallerycleanup.ui.home.homeTiles
 import com.useinoski.gallerycleanup.ui.navigation.GalleryDestination
 import com.useinoski.gallerycleanup.ui.navigation.galleryDestination
 import com.useinoski.gallerycleanup.ui.onboarding.OnboardingScreen
@@ -65,10 +66,10 @@ fun GalleryApp(
     reader: DevicePermissionReader,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // The one route into ReviewRoute. Null is home. The name is saved so a
-    // rotation stays on the category the user opened. ScanCategory is the
-    // type the route takes today; the review module maps it in one place.
-    var reviewCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
+    // The one route into ReviewRoute. Null is home. The MediaCategory id is
+    // saved so a rotation stays on the category the user opened. Only Home
+    // tiles can be opened; any other saved id falls back to Home.
+    var reviewCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
     val activity = LocalActivity.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -114,15 +115,13 @@ fun GalleryApp(
                 is GalleryDestination.Home -> {
                     val access = destination.access
                     val sdk = Build.VERSION.SDK_INT
-                    val openReview = reviewCategoryName?.let { name ->
-                        ScanCategory.entries.firstOrNull { category ->
-                            category != ScanCategory.Screenshot && category.name == name
-                        }
-                    }
+                    val openReview = reviewCategoryId
+                        ?.let { id -> MediaCategory.fromId(id) }
+                        ?.takeIf { category -> category in homeTiles }
                     if (openReview != null) {
                         ReviewRoute(
                             category = openReview,
-                            onBack = { reviewCategoryName = null },
+                            onBack = { reviewCategoryId = null },
                         )
                     } else {
                         HomeScreen(
@@ -171,7 +170,7 @@ fun GalleryApp(
                             onStartScan = { viewModel.startScan() },
                             onCancelScan = { viewModel.cancelScan() },
                             flaggedCounts = state.flaggedCounts,
-                            onOpenReview = { category -> reviewCategoryName = category.name },
+                            onOpenReview = { category -> reviewCategoryId = category.id },
                         )
                     }
                 }

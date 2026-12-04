@@ -1,7 +1,5 @@
 package com.useinoski.gallerycleanup.ui.home
 
-import com.useinoski.gallerycleanup.data.CategoryCounts
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.media.IdPage
 import com.useinoski.gallerycleanup.media.IdPageRequest
@@ -13,6 +11,7 @@ import com.useinoski.gallerycleanup.media.ScanCountRequest
 import com.useinoski.gallerycleanup.media.ScanPage
 import com.useinoski.gallerycleanup.media.ScanPageRequest
 import com.useinoski.gallerycleanup.model.LibraryAccess
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaType
 import com.useinoski.gallerycleanup.model.PermissionState
 import com.useinoski.gallerycleanup.model.ScanPhase
@@ -183,7 +182,7 @@ class HomeViewModelTest {
 
     @Test
     fun flaggedCountsArriveOnTheHomeState() {
-        val counts = MutableStateFlow(emptyCategoryCounts())
+        val counts = MutableStateFlow(emptyHomeTileCounts())
         val viewModel = HomeViewModel(
             FakeMediaRepository(),
             MemoryOnboarding(true),
@@ -191,15 +190,23 @@ class HomeViewModelTest {
             FakeScans(),
             counts,
         )
-        assertEquals(0, viewModel.state.value.flaggedCounts[ScanCategory.People])
-        counts.value = CategoryCounts(
-            pending = ScanCategory.entries.associateWith { category ->
-                if (category == ScanCategory.People) 4 else if (category == ScanCategory.Sensitive) 1 else 0
+        assertEquals(0, viewModel.state.value.flaggedCounts[MediaCategory.People])
+        counts.value = HomeTileCounts(
+            pending = homeTiles.associateWith { category ->
+                when (category) {
+                    MediaCategory.People -> 4
+                    MediaCategory.Sensitive -> 1
+                    MediaCategory.Music -> 3
+                    MediaCategory.OtherAudio -> 2
+                    else -> 0
+                }
             },
         )
-        assertEquals(4, viewModel.state.value.flaggedCounts[ScanCategory.People])
-        assertEquals(1, viewModel.state.value.flaggedCounts[ScanCategory.Sensitive])
-        assertEquals(5, viewModel.state.value.flaggedCounts.flagged)
+        assertEquals(4, viewModel.state.value.flaggedCounts[MediaCategory.People])
+        assertEquals(1, viewModel.state.value.flaggedCounts[MediaCategory.Sensitive])
+        assertEquals(3, viewModel.state.value.flaggedCounts[MediaCategory.Music])
+        assertEquals(2, viewModel.state.value.flaggedCounts[MediaCategory.OtherAudio])
+        assertEquals(10, viewModel.state.value.flaggedCounts.flagged)
     }
 
     private fun fullAccess() = LibraryAccess(

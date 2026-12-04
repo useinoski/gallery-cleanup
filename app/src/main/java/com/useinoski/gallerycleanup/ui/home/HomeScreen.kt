@@ -25,8 +25,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.useinoski.gallerycleanup.R
-import com.useinoski.gallerycleanup.data.CategoryCounts
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.media.AudioScanRequest
 import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.media.audioScanRequest
@@ -63,8 +61,8 @@ fun HomeScreen(
     workActive: Boolean = false,
     onStartScan: () -> Unit,
     onCancelScan: () -> Unit,
-    flaggedCounts: CategoryCounts = emptyCategoryCounts(),
-    onOpenReview: (ScanCategory) -> Unit = {},
+    flaggedCounts: HomeTileCounts = emptyHomeTileCounts(),
+    onOpenReview: (MediaCategory) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -151,10 +149,10 @@ private fun ScanCard(
     audioScanningEnabled: Boolean,
     scan: ScanProgress,
     workActive: Boolean,
-    flaggedCounts: CategoryCounts,
+    flaggedCounts: HomeTileCounts,
     onStartScan: () -> Unit,
     onCancelScan: () -> Unit,
-    onOpenReview: (ScanCategory) -> Unit,
+    onOpenReview: (MediaCategory) -> Unit,
 ) {
     val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
     val running = scanAppearsRunning(scan.phase, workActive)
@@ -226,20 +224,10 @@ private fun ScanCard(
     }
 }
 
-internal val homeMediaCategories: Map<ScanCategory, MediaCategory> = mapOf(
-    ScanCategory.Sensitive to MediaCategory.Sensitive,
-    ScanCategory.Immodest to MediaCategory.Immodest,
-    ScanCategory.AlcoholGambling to MediaCategory.Experimental,
-    ScanCategory.People to MediaCategory.People,
-    ScanCategory.Video to MediaCategory.Videos,
-)
-
-private val flaggedOrder = homeMediaCategories.keys.toList() + ScanCategory.Audio
-
 @Composable
 private fun FlaggedCounts(
-    counts: CategoryCounts,
-    onOpenReview: (ScanCategory) -> Unit,
+    counts: HomeTileCounts,
+    onOpenReview: (MediaCategory) -> Unit,
 ) {
     Spacer(Modifier.height(12.dp))
     Text(
@@ -247,7 +235,7 @@ private fun FlaggedCounts(
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    flaggedOrder.forEach { category ->
+    homeTiles.forEach { category ->
         val count = counts[category]
         Text(
             text = stringResource(
@@ -266,14 +254,19 @@ private fun FlaggedCounts(
     }
 }
 
-private fun categoryLabel(category: ScanCategory): Int = when (category) {
-    ScanCategory.Sensitive -> R.string.category_nudity
-    ScanCategory.Immodest -> R.string.category_suggestive
-    ScanCategory.AlcoholGambling -> R.string.category_alcohol_gambling
-    ScanCategory.People -> R.string.category_people
-    ScanCategory.Video -> R.string.label_videos
-    ScanCategory.Audio -> R.string.label_audio
-    ScanCategory.Screenshot, ScanCategory.Unflagged -> error("No Home tile for ${category.name}")
+@Suppress("DEPRECATION")
+private fun categoryLabel(category: MediaCategory): Int = when (category) {
+    MediaCategory.Sensitive -> R.string.category_nudity
+    MediaCategory.Immodest -> R.string.category_suggestive
+    MediaCategory.Experimental -> R.string.category_alcohol_gambling
+    MediaCategory.People -> R.string.category_people
+    MediaCategory.Videos -> R.string.label_videos
+    MediaCategory.Music -> R.string.category_music
+    MediaCategory.OtherAudio -> R.string.category_other_audio
+    MediaCategory.Screenshots,
+    MediaCategory.ChatImages,
+    MediaCategory.OldItems,
+    -> error("No Home tile for ${category.name}")
 }
 
 private fun scanMessage(phase: ScanPhase): Int = when (phase) {
