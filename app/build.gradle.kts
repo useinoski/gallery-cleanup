@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("gallery.android-application")
 }
