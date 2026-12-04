@@ -12,7 +12,6 @@ class NudityRescoreTest {
     private val pipeline = setOf(
         "marqo-nsfw-384|marqo-v1",
         "mlkit-face-count|face-v1",
-        FlagPolicy.VIDEO_RULE,
         FlagPolicy.AUDIO_RULE,
         FlagPolicy.NONE,
     )
@@ -29,8 +28,8 @@ class NudityRescoreTest {
     fun aChangedSettingRescoresEveryPhotoAndRecordsTheLevelOnCompletion() = runTest {
         val settings = MemoryReviewSettings(strictness = NudityStrictness.Strict)
         val rescore = NudityRescore(settings)
-        // Only the video and audio rules stay current, so every image row is outdated.
-        assertEquals(setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE), rescore.rescanVersions(pipeline))
+        // Only the audio rule stays current, so every photo and video row is outdated.
+        assertEquals(setOf(FlagPolicy.AUDIO_RULE), rescore.rescanVersions(pipeline))
         assertEquals(FlagPolicy.thresholds(NudityStrictness.Strict), rescore.thresholds)
 
         val runs = InMemoryScanStore()
@@ -62,7 +61,7 @@ class NudityRescoreTest {
         assertEquals(NudityStrictness.Strict, settings.scoredNudityStrictness())
         // The next pass sees Relaxed != Strict and rescans again.
         assertEquals(
-            setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE),
+            setOf(FlagPolicy.AUDIO_RULE),
             NudityRescore(settings).rescanVersions(pipeline),
         )
     }

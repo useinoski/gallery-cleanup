@@ -50,11 +50,12 @@ private object NoCategoryRule : CategoryRule {
  * rows are restored as before; the scanner's reconcile pass at the end still
  * marks a trashed file removed, because a normal query no longer returns it.
  *
- * Videos and audio are not decoded. Videos go to [ScanCategory.Video] and
- * audio goes to [ScanCategory.Audio], which are the manual-review buckets
- * already on the review row. Photos go through [classifyImage]. A photo that
- * scores as clean is still [ScanCategory.Unflagged] with [FlagPolicy.NONE],
- * written by [AnalysisRecords.upsert].
+ * Audio is not decoded and goes to [ScanCategory.Audio], the manual-review
+ * bucket on the review row. Photos and videos go through [classifyImage]:
+ * for a video it scores a few frames and merges them. A video is listed only
+ * when a frame matches ([FlagPolicy.decideVideo]), not just because it is a
+ * video. A photo or video that scores as clean is [ScanCategory.Unflagged]
+ * with [FlagPolicy.NONE], written by [AnalysisRecords.upsert].
  *
  * Audio is split into Music and OtherAudio by [categoryRule], which needs
  * IS_MUSIC and IS_RECORDING. [MediaItem] does not carry them, so the page
@@ -77,6 +78,11 @@ private object NoCategoryRule : CategoryRule {
  * including those of siblings that already finished. Partial photo access is
  * not a [SecurityException]; MediaStore just returns the smaller library.
  *
+ * [scanVideos] is the Home "Scan videos" switch, read once per pass. When it
+ * is off a video is not decoded: it gets an Unflagged row with
+ * [FlagPolicy.VIDEO_SKIPPED] and its category rows are left alone, so a
+ * later pass with videos on scores it.
+ *
  * [nudity] is the cutoff pair for the whole pass. The settings screen picks
  * it; [NudityRescore] reads it once when the pass opens.
  *
@@ -93,6 +99,7 @@ internal class DetectionBatchObserver(
     private val systemTrash: SystemTrash = SystemTrash.NONE,
     private val audioFacts: AudioFactsSource = AudioFactsSource.NONE,
     private val nudity: NudityThresholds = FlagPolicy.BALANCED,
+    private val scanVideos: Boolean = true,
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -218,9 +225,13 @@ internal class DetectionBatchObserver(
         } else {
             AudioFacts.NONE
         }
-        val signals = if (item.type == MediaType.Image) classifyImage(item) else null
+        if (item.type == MediaType.Video && !scanVideos) {
+            val skipped = FlagDecision(ScanCategory.Unflagged, 0f, FlagPolicy.VIDEO_SKIPPED)
+            return ItemOutcome.Scored(row(item, skipped), categories = null)
+        }
+        val signals = if (item.type == MediaType.Audio) null else classifyImage(item)
         val decision = when (item.type) {
-            MediaType.Video -> FlagDecision(ScanCategory.Video, RULE_CONFIDENCE, FlagPolicy.VIDEO_RULE)
+            MediaType.Video -> FlagPolicy.decideVideo(checkNotNull(signals), nudity)
             MediaType.Audio -> FlagDecision(ScanCategory.Audio, RULE_CONFIDENCE, FlagPolicy.AUDIO_RULE)
             MediaType.Image -> FlagPolicy.decide(checkNotNull(signals), nudity)
         }
@@ -237,7 +248,12 @@ internal class DetectionBatchObserver(
      */
     private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =
         when (type) {
-            MediaType.Video -> setOf(MediaCategory.Videos)
+            MediaType.Video -> {
+                // Faces are not used for videos, so only these three must be present.
+                val video = checkNotNull(signals)
+                if (video.nsfw == null || video.labels == null || video.anime == null) null
+                else FlagPolicy.videoCategories(video, nudity)
+            }
             MediaType.Audio -> emptySet()
             MediaType.Image -> {
                 val image = checkNotNull(signals)

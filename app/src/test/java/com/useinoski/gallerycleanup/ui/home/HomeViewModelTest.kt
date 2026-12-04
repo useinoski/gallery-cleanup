@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.useinoski.gallerycleanup.prefs.AudioScanStore
+import com.useinoski.gallerycleanup.prefs.MemoryVideoScanStore
 import com.useinoski.gallerycleanup.prefs.OnboardingStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -79,6 +80,23 @@ class HomeViewModelTest {
         assertEquals(8, viewModel.state.value.counts.music)
         assertEquals(1, viewModel.state.value.counts.otherAudio)
         assertTrue(repository.lastReadable!!.audio)
+    }
+
+    @Test
+    fun theScanVideosSwitchIsStoredAndShown() {
+        val store = MemoryVideoScanStore(enabled = true)
+        val viewModel = HomeViewModel(
+            FakeMediaRepository(MediaCounts(images = 1, videos = 1, music = 0, otherAudio = 0)),
+            MemoryOnboarding(true),
+            MemoryAudio(false),
+            FakeScans(),
+            videoScanStore = store,
+        )
+        assertTrue(viewModel.state.value.videoScanningEnabled)
+
+        viewModel.setVideoScanningEnabled(false)
+        assertFalse(viewModel.state.value.videoScanningEnabled)
+        assertFalse(store.isVideoScanEnabled())
     }
 
     @Test

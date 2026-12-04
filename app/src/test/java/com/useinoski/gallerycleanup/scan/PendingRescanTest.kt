@@ -86,19 +86,24 @@ class PendingRescanTest {
 
         assertTrue("generation match must skip the MediaStore walk", library.scanRequests.isEmpty())
         assertEquals("one rescan query, not a loop", rescansBefore + 1, analysis.rescanCalls)
-        assertEquals("clean, current, removed, and missing files are not decoded", setOf(2L, 4L), imageCalls.toSet())
+        assertEquals(
+            "clean, current, removed, and missing files are not decoded; videos from the retired rule are",
+            setOf(2L, 4L, 6L, 7L),
+            imageCalls.toSet(),
+        )
         assertEquals(ScanPhase.Completed, scanStore.readRun().phase)
 
         val written = analysis.upserted.associateBy { result -> result.mediaStoreId }
-        assertEquals(setOf(2L, 4L, 7L), written.keys)
+        assertEquals(setOf(2L, 4L, 6L, 7L), written.keys)
         assertEquals(ScanCategory.People, written.getValue(2).category)
         assertEquals("mlkit-face-count|face-v2", written.getValue(2).modelVersion)
         assertEquals(FlagPolicy.NONE, written.getValue(4).modelVersion)
-        assertEquals(ScanCategory.Video, written.getValue(7).category)
-        assertEquals(FlagPolicy.VIDEO_RULE, written.getValue(7).modelVersion)
+        // Old "every video" rows are scored from frames; these frames are clean.
+        assertEquals(ScanCategory.Unflagged, written.getValue(7).category)
+        assertEquals(FlagPolicy.NONE, written.getValue(7).modelVersion)
         assertEquals(AnalysisOutcome.Scored, analysis.rows.getValue(MediaKey(MediaType.Image, 3)).outcome)
         assertEquals(FlagPolicy.NONE, analysis.rows.getValue(MediaKey(MediaType.Image, 3)).version)
-        assertEquals(FlagPolicy.VIDEO_RULE, analysis.rows.getValue(MediaKey(MediaType.Video, 6)).version)
+        assertEquals(FlagPolicy.NONE, analysis.rows.getValue(MediaKey(MediaType.Video, 6)).version)
         assertEquals(FlagPolicy.AUDIO_RULE, analysis.rows.getValue(MediaKey(MediaType.Audio, 8)).version)
         assertTrue(analysis.upserted.none { result -> result.mediaStoreId == removed.id || result.mediaStoreId == missing.id })
         assertNull(scanStore.storedItem(MediaKey(MediaType.Image, removed.id)))

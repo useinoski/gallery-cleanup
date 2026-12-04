@@ -15,6 +15,25 @@ interface AudioScanStore {
 }
 
 /**
+ * Whether the next scan looks inside videos. Chosen on Home before a scan,
+ * and remembered. On by default. Off still walks the video list (cheap), but
+ * no frame is decoded; see `FlagPolicy.VIDEO_SKIPPED`.
+ */
+interface VideoScanStore {
+    fun isVideoScanEnabled(): Boolean
+    fun setVideoScanEnabled(enabled: Boolean)
+}
+
+/** In memory, for tests and previews. */
+class MemoryVideoScanStore(private var enabled: Boolean = true) : VideoScanStore {
+    override fun isVideoScanEnabled(): Boolean = enabled
+
+    override fun setVideoScanEnabled(enabled: Boolean) {
+        this.enabled = enabled
+    }
+}
+
+/**
  * Which anime model the stored photo rows were checked with. Null means the
  * rows predate the anime check, so every photo needs one more look.
  */

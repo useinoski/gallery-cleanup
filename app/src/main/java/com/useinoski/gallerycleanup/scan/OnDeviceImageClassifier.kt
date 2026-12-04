@@ -9,12 +9,15 @@ import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.model.MediaItem
+import com.useinoski.gallerycleanup.model.MediaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Runs the four on-device detectors (NSFW, faces, labels, anime) on one upright, downscaled bitmap.
+ * Runs the four on-device detectors (NSFW, faces, labels, anime) on one
+ * upright, downscaled bitmap.
+ * A video is scored from a few sampled frames instead (NSFW, labels, anime).
  *
  * The detectors are created once for the scan and reused across its batches.
  * Loading the LiteRT model on every batch would dominate the scan. Each
@@ -38,6 +41,7 @@ internal class OnDeviceImageClassifier(
 ) : AutoCloseable {
     private val appContext = context.applicationContext
     private val decoder = ContentUriBitmapDecoder(appContext.contentResolver, maxLongSidePx)
+    private val videoFrames = ContentUriVideoFrameReader(appContext, maxLongSidePx)
     private val nsfw = MarqoNsfwDetector(appContext)
     private val faces = FaceCountDetector(
         appContext,
@@ -50,6 +54,7 @@ internal class OnDeviceImageClassifier(
     private val anime = AnimeStyleDetector(appContext)
 
     suspend fun classify(item: MediaItem): ImageSignals {
+        if (item.type == MediaType.Video) return classifyVideo(item)
         // ImageDecoder blocks. IO keeps that off the worker's compute dispatcher.
         // The observer's semaphore is held across this call, so two images at most.
         val bitmap = withContext(Dispatchers.IO) { decoder.decode(item.uri) }
@@ -63,6 +68,30 @@ internal class OnDeviceImageClassifier(
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
         }
+    }
+
+    /**
+     * Scores a few frames of a video ([VideoFrames]) and merges them. The
+     * face detector is skipped: faces do not flag a video
+     * ([FlagPolicy.decideVideo]). Frames are scored one at a time, so a
+     * video holds no more memory than a photo.
+     */
+    private suspend fun classifyVideo(item: MediaItem): ImageSignals {
+        val frames = withContext(Dispatchers.IO) { videoFrames.read(item.uri) }
+        val scored = ArrayList<ImageSignals>(frames.size)
+        try {
+            for (frame in frames) {
+                scored += ImageSignals(
+                    nsfw = runDetector("nsfw", item, frame) { nsfw.classify(frame) },
+                    labels = runDetector("labels", item, frame) { labels.classify(frame) },
+                    anime = runDetector("anime", item, frame) { anime.classify(frame) },
+                )
+                frame.recycle()
+            }
+        } finally {
+            for (frame in frames) if (!frame.isRecycled) frame.recycle()
+        }
+        return VideoFrames.merge(scored)
     }
 
     /** Versions this classifier writes, plus the rule names and [FlagPolicy.NONE]. */

@@ -19,7 +19,8 @@ internal const val GALLERY_PREFS = "gallery_cleanup"
  */
 class GalleryPreferences(
     private val prefs: SharedPreferences,
-) : OnboardingStore, AudioScanStore, AskedPermissionStore, ReviewSettingsStore, AnimeScanStore {
+) : OnboardingStore, AudioScanStore, VideoScanStore, AskedPermissionStore, ReviewSettingsStore,
+    AnimeScanStore {
 
     override fun isComplete(): Boolean = prefs.getBoolean(KEY_ONBOARDING, false)
 
@@ -39,6 +40,12 @@ class GalleryPreferences(
 
     override fun setEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUDIO, enabled).commit()
+    }
+
+    override fun isVideoScanEnabled(): Boolean = prefs.getBoolean(KEY_VIDEO, true)
+
+    override fun setVideoScanEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VIDEO, enabled).commit()
     }
 
     override fun wasAsked(permission: String): Boolean = asked().contains(permission)
@@ -94,6 +101,7 @@ class GalleryPreferences(
     private companion object {
         const val KEY_ONBOARDING = "onboarding_complete"
         const val KEY_AUDIO = "audio_scanning_enabled"
+        const val KEY_VIDEO = "video_scanning_enabled"
         const val KEY_ASKED = "asked_permissions"
         const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
         const val KEY_NUDITY_STRICTNESS = "nudity_strictness"

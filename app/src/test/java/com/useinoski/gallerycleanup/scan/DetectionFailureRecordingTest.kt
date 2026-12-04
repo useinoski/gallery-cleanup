@@ -44,7 +44,8 @@ class DetectionFailureRecordingTest {
         val person = analysis.upserted.single { result -> result.mediaStoreId == ok.id }
         assertEquals(ScanCategory.People, person.category)
         assertEquals("mlkit-face-count|face-v2", person.modelVersion)
-        assertEquals(ScanCategory.Video, analysis.upserted.single { it.mediaStoreId == video.id }.category)
+        // A video whose frames only show faces is clean.
+        assertEquals(ScanCategory.Unflagged, analysis.upserted.single { it.mediaStoreId == video.id }.category)
         val stored = analysis.rows.getValue(failure.key)
         assertEquals(AnalysisOutcome.Failed, stored.outcome)
         assertEquals(

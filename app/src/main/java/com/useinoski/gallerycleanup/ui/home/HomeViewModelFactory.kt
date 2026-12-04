@@ -27,6 +27,7 @@ fun homeViewModelFactory(context: Context): ViewModelProvider.Factory {
                     repository = repository,
                     onboardingStore = preferences,
                     audioScanStore = preferences,
+                    videoScanStore = preferences,
                     scans = WorkManagerScanControls(appContext),
                     flaggedCounts = observeHomePendingCounts(store),
                     settings = preferences,

@@ -10,7 +10,9 @@ import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.ScanProgress
 import com.useinoski.gallerycleanup.model.ScanRun
 import com.useinoski.gallerycleanup.prefs.AudioScanStore
+import com.useinoski.gallerycleanup.prefs.MemoryVideoScanStore
 import com.useinoski.gallerycleanup.prefs.OnboardingStore
+import com.useinoski.gallerycleanup.prefs.VideoScanStore
 import com.useinoski.gallerycleanup.scan.ScanControls
 import com.useinoski.gallerycleanup.settings.MemoryReviewSettings
 import com.useinoski.gallerycleanup.settings.NudityStrictness
@@ -30,6 +32,8 @@ data class AppUiState(
     val showOnboarding: Boolean,
     val access: LibraryAccess? = null,
     val audioScanningEnabled: Boolean = false,
+    /** The "Scan videos" switch on Home. The next scan reads it once when it starts. */
+    val videoScanningEnabled: Boolean = true,
     val counts: MediaCounts = MediaCounts(null, null, null, null),
     val loading: Boolean = true,
     val failed: Boolean = false,
@@ -74,12 +78,14 @@ class HomeViewModel(
     private val scans: ScanControls,
     private val flaggedCounts: Flow<HomeTileCounts> = flowOf(emptyHomeTileCounts()),
     private val settings: ReviewSettingsStore = MemoryReviewSettings(),
+    private val videoScanStore: VideoScanStore = MemoryVideoScanStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
         AppUiState(
             showOnboarding = !onboardingStore.isComplete(),
             audioScanningEnabled = audioScanStore.isEnabled(),
+            videoScanningEnabled = videoScanStore.isVideoScanEnabled(),
             hiddenCategories = settings.hiddenCategories(),
             nudityStrictness = settings.nudityStrictness(),
             nudityRescorePending = rescorePending(),
@@ -146,6 +152,12 @@ class HomeViewModel(
     fun setAudioScanningEnabled(enabled: Boolean) {
         audioScanStore.setEnabled(enabled)
         _state.update { current -> current.copy(audioScanningEnabled = enabled) }
+    }
+
+    /** Takes effect on the next scan; a running scan keeps its choice. */
+    fun setVideoScanningEnabled(enabled: Boolean) {
+        videoScanStore.setVideoScanEnabled(enabled)
+        _state.update { current -> current.copy(videoScanningEnabled = enabled) }
     }
 
     fun setCategoryShown(category: MediaCategory, shown: Boolean) {

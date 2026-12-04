@@ -197,6 +197,8 @@ fun GalleryApp(
                             onOpenReview = { category -> reviewCategoryId = category.id },
                             hiddenCategories = state.hiddenCategories,
                             onOpenReviewSettings = { settingsOpen = true },
+                            videoScanningEnabled = state.videoScanningEnabled,
+                            onVideoScanningChange = viewModel::setVideoScanningEnabled,
                         )
                     }
                 }

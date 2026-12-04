@@ -13,8 +13,10 @@ import com.useinoski.gallerycleanup.prefs.AnimeScanStore
  * `item_category` row. So a photo scored before the anime check looks
  * current to [PendingRescan] and would never be checked. This does what
  * [NudityRescore] does for a strictness change: while the stored anime
- * model differs from [current], [rescanVersions] keeps only the video and
- * audio rules, so every pending photo row counts as outdated once.
+ * model differs from [current], [rescanVersions] keeps only the audio rule
+ * (and the retired video rule, if the caller still passes it), so every
+ * pending photo and scanned video row counts as outdated once. Videos are
+ * checked frame by frame, like for nudity.
  *
  * It is an intersection, so it composes with [NudityRescore] in either order
  * and keeps whatever rule set the caller passes in.

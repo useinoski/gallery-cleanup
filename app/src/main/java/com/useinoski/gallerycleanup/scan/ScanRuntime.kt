@@ -68,6 +68,7 @@ internal object ScanRuntime {
                 systemTrash = MediaStoreSystemTrash(appContext.contentResolver),
                 audioFacts = MediaStoreAudioFacts(appContext.contentResolver),
                 nudity = nudity.thresholds,
+                scanVideos = preferences.isVideoScanEnabled(),
                 classifyImage = classifier::classify,
             )
             val access = ReadableLibrary(

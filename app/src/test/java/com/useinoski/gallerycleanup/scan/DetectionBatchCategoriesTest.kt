@@ -207,15 +207,15 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
-    fun recentVideoHasVideosAndAudioWithNoFlagsIsOtherAudio() = runTest {
+    fun cleanVideoIsNotListedAndAudioWithNoFlagsIsOtherAudio() = runTest {
         val video = recentItem(1, MediaType.Video)
         val audio = recentItem(1, MediaType.Audio)
         val expected = mapOf(
-            MediaKey(video.type, video.id) to setOf(MediaCategory.Videos),
+            MediaKey(video.type, video.id) to emptySet<MediaCategory>(),
             MediaKey(audio.type, audio.id) to setOf(MediaCategory.OtherAudio),
         )
 
-        observer { error("only images need the classifier") }.onBatch(listOf(video, audio))
+        observer { signals() }.onBatch(listOf(video, audio))
 
         assertEquals(expected, analysis.categoriesByKey)
         assertEquals(expected, analysis.categoryReplacements.toMap())
@@ -246,7 +246,7 @@ class DetectionBatchCategoriesTest {
             )
         }
 
-        observer(audioFacts = facts) { error("only images need the classifier") }
+        observer(audioFacts = facts) { signals(nsfw = 0.90f) }
             .onBatch(listOf(song, voiceNote, memo, ringtone, video))
 
         assertEquals(listOf(setOf(1L, 2L, 3L, 4L)), lookups)
@@ -254,11 +254,101 @@ class DetectionBatchCategoriesTest {
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 2)])
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 3)])
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 4)])
-        assertEquals(setOf(MediaCategory.Videos), analysis.categoriesByKey[MediaKey(MediaType.Video, 5)])
+        assertEquals(
+            setOf(MediaCategory.Sensitive, MediaCategory.Videos),
+            analysis.categoriesByKey[MediaKey(MediaType.Video, 5)],
+        )
         analysis.upserted.filter { it.mediaType == MediaType.Audio }.forEach { row ->
             assertEquals(ScanCategory.Audio, row.category)
             assertEquals(FlagPolicy.AUDIO_RULE, row.modelVersion)
         }
+    }
+
+    @Test
+    fun aVideoIsListedOnlyWhenAFrameIsFlaggedAndFacesDoNotCount() = runTest {
+        val nude = recentItem(1, MediaType.Video)
+        val immodest = recentItem(2, MediaType.Video)
+        val person = recentItem(3, MediaType.Video)
+        val clean = recentItem(4, MediaType.Video)
+        val byId = mapOf(
+            1L to signals(nsfw = 0.90f, faces = 1f),
+            2L to signals(nsfw = 0.60f),
+            3L to signals(faces = 3f),
+            4L to signals(),
+        )
+
+        observer { byId.getValue(it.id) }.onBatch(listOf(nude, immodest, person, clean))
+
+        assertEquals(
+            mapOf(
+                MediaKey(MediaType.Video, 1) to setOf(MediaCategory.Sensitive, MediaCategory.Videos),
+                MediaKey(MediaType.Video, 2) to setOf(MediaCategory.Immodest, MediaCategory.Videos),
+                MediaKey(MediaType.Video, 3) to emptySet<MediaCategory>(),
+                MediaKey(MediaType.Video, 4) to emptySet<MediaCategory>(),
+            ),
+            analysis.categoriesByKey,
+        )
+        val rows = analysis.upserted.associateBy { it.mediaStoreId }
+        assertEquals(ScanCategory.Video, rows.getValue(1).category)
+        assertEquals("marqo-nsfw-384|marqo-v1", rows.getValue(1).modelVersion)
+        assertEquals(0.90f, rows.getValue(1).confidence, 0.0001f)
+        assertEquals(ScanCategory.Video, rows.getValue(2).category)
+        for (id in listOf(3L, 4L)) {
+            assertEquals(ScanCategory.Unflagged, rows.getValue(id).category)
+            assertEquals(FlagPolicy.NONE, rows.getValue(id).modelVersion)
+        }
+    }
+
+    @Test
+    fun anAnimeVideoIsListedUnderAnimeAndVideosAndAMissingAnimeScoreKeepsItsLists() = runTest {
+        val cartoon = recentItem(1, MediaType.Video)
+        val failed = recentItem(2, MediaType.Video)
+        val failedKey = MediaKey(failed.type, failed.id)
+        analysis.categoriesByKey[failedKey] = setOf(MediaCategory.Anime, MediaCategory.Videos)
+
+        observer { item -> if (item.id == 1L) signals(anime = 0.97f) else signals().copy(anime = null) }
+            .onBatch(listOf(cartoon, failed))
+
+        assertEquals(
+            setOf(MediaCategory.Anime, MediaCategory.Videos),
+            analysis.categoriesByKey[MediaKey(cartoon.type, cartoon.id)],
+        )
+        assertEquals(setOf(MediaCategory.Anime, MediaCategory.Videos), analysis.categoriesByKey[failedKey])
+        assertEquals(1, analysis.categoryReplacements.size)
+    }
+
+    @Test
+    fun withVideoScanningOffAVideoIsNotDecodedAndKeepsItsLists() = runTest {
+        val video = recentItem(1, MediaType.Video)
+        val photo = recentItem(2)
+        val key = MediaKey(video.type, video.id)
+        analysis.categoriesByKey[key] = setOf(MediaCategory.Sensitive, MediaCategory.Videos)
+        val decoded = mutableListOf<MediaType>()
+
+        observer(scanVideos = false) { item ->
+            decoded += item.type
+            signals(nsfw = 0.90f)
+        }.onBatch(listOf(video, photo))
+
+        assertEquals(listOf(MediaType.Image), decoded)
+        val row = analysis.upserted.single { it.key == key }
+        assertEquals(ScanCategory.Unflagged, row.category)
+        assertEquals(FlagPolicy.VIDEO_SKIPPED, row.modelVersion)
+        assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Videos), analysis.categoriesByKey[key])
+        // Never current, so the next scan with videos on scores it.
+        assertEquals(listOf(key), analysis.keysNeedingRescan(TEST_MODEL_VERSIONS))
+    }
+
+    @Test
+    fun aVideoWithAFailedDetectorKeepsItsCategories() = runTest {
+        val video = recentItem(1, MediaType.Video)
+        val key = MediaKey(video.type, video.id)
+        analysis.categoriesByKey[key] = setOf(MediaCategory.Videos)
+
+        observer { signals().copy(labels = null) }.onBatch(listOf(video))
+
+        assertEquals(setOf(MediaCategory.Videos), analysis.categoriesByKey[key])
+        assertTrue(analysis.categoryReplacements.isEmpty())
     }
 
     @Test
@@ -280,7 +370,7 @@ class DetectionBatchCategoriesTest {
         analysis.categoriesByKey[key] = setOf(MediaCategory.Music)
         val facts = AudioFactsSource { error("provider crashed") }
 
-        observer(audioFacts = facts) { error("only images need the classifier") }
+        observer(audioFacts = facts) { signals() }
             .onBatch(listOf(audio, video))
 
         assertEquals(listOf(key), analysis.failureBatches.single().map { it.key })
@@ -365,8 +455,10 @@ class DetectionBatchCategoriesTest {
         records: AnalysisRecords = analysis,
         audioFacts: AudioFactsSource = AudioFactsSource.NONE,
         nudity: NudityThresholds = FlagPolicy.BALANCED,
+        scanVideos: Boolean = true,
         classify: suspend (MediaItem) -> ImageSignals,
     ) = DetectionBatchObserver(
+        scanVideos = scanVideos,
         results = records,
         parallelism = 1,
         categoryRule = standardCategoryRules(clock),

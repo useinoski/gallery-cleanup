@@ -55,7 +55,8 @@ internal data class FlagDecision(
  * Picks one [ScanCategory] for a photo.
  *
  * Priority is Sensitive, Immodest, AlcoholGambling, People, then Unflagged.
- * The observer handles videos and audio with [VIDEO_RULE] and [AUDIO_RULE].
+ * The observer handles audio with [AUDIO_RULE]. Videos go through
+ * [decideVideo] and [videoCategories] with signals merged from a few frames.
  *
  * Thresholds are a first pass so a phone can flag something before anyone
  * tunes them on a private set. [DetectionScoring] compares the stored score
@@ -107,7 +108,19 @@ internal object FlagPolicy {
         NudityStrictness.Strict -> NudityThresholds(sensitive = 0.70f, immodest = 0.35f)
     }
 
+    /**
+     * Retired. Every video used to be listed for review under this rule.
+     * Videos are now scored from their frames, so a stored row with this
+     * version is outdated and the rescan pass scores it once.
+     */
     const val VIDEO_RULE = "video-manual-review|v1"
+
+    /**
+     * A video seen while video scanning was switched off. Nothing was
+     * decoded and its review lists are left as they were. This version is
+     * never current, so the first scan with videos on scores it.
+     */
+    const val VIDEO_SKIPPED = "video-skipped|v1"
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
     const val AUDIO_RULE = "audio-manual-review|v2"
@@ -166,6 +179,32 @@ internal object FlagPolicy {
 
         val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f
         if (DetectionScoring.exceeds(anime, ANIME_THRESHOLD)) add(MediaCategory.Anime)
+    }
+
+    /**
+     * The review row for a video, from [VideoFrames.merge]d frame signals.
+     *
+     * Faces do not flag a video: nearly every phone video shows someone, so
+     * a face rule would list them all again. A video is listed only when a
+     * frame is Sensitive, Immodest, or AlcoholGambling. The row is stored as
+     * [ScanCategory.Video] with the winning score and detector, or as
+     * [ScanCategory.Unflagged] with [NONE] when no frame matched.
+     */
+    fun decideVideo(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision {
+        val decision = decide(signals.copy(faces = null), nudity)
+        if (decision.category == ScanCategory.Unflagged) return decision
+        return decision.copy(category = ScanCategory.Video)
+    }
+
+    /**
+     * Review lists for a video. The frame matches (no People, see
+     * [decideVideo]) plus [MediaCategory.Videos] when any matched, so the
+     * Videos list holds flagged videos only. An anime frame lists the video
+     * under Anime and Videos; its row stays Unflagged, as for a photo.
+     */
+    fun videoCategories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> {
+        val matched = categories(signals.copy(faces = null), nudity)
+        return if (matched.isEmpty()) matched else matched + MediaCategory.Videos
     }
 
     private fun matchesAlcoholOrGambling(alcohol: Float, gambling: Float): Boolean =

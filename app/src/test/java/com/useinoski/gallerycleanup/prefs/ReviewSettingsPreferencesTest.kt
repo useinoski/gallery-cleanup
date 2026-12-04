@@ -41,6 +41,13 @@ class ReviewSettingsPreferencesTest {
     }
 
     @Test
+    fun videoScanningIsOnByDefaultAndTheChoiceIsRemembered() {
+        assertEquals(true, GalleryPreferences(shared).isVideoScanEnabled())
+        GalleryPreferences(shared).setVideoScanEnabled(false)
+        assertEquals(false, GalleryPreferences(shared).isVideoScanEnabled())
+    }
+
+    @Test
     fun hiddenListsAndStrictnessSurviveANewInstance() {
         val first = GalleryPreferences(shared)
         first.setCategoryShown(MediaCategory.People, shown = false)

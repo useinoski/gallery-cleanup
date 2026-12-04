@@ -14,9 +14,9 @@ import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
  * reads the setting once, and the whole pass uses [strictness].
  *
  * When the setting differs from the one the stored rows were scored with,
- * [rescanVersions] keeps only the video and audio rules. Every image row's
+ * [rescanVersions] keeps only the audio rule. Every photo and video row's
  * version then counts as outdated, so [PendingRescan] classifies every
- * pending photo again with the new cutoffs. Kept and trashed rows are left
+ * pending photo and video again with the new cutoffs. Kept and trashed rows are left
  * alone, as they are for any rescan.
  *
  * [afterRescan] records the new level only once the pass reached
@@ -35,7 +35,7 @@ internal class NudityRescore(private val settings: ReviewSettingsStore) {
     private val needed: Boolean = strictness != settings.scoredNudityStrictness()
 
     fun rescanVersions(current: Set<String>): Set<String> =
-        if (needed) setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE) else current
+        if (needed) setOf(FlagPolicy.AUDIO_RULE) else current
 
     suspend fun afterRescan(runs: ScanStore) {
         if (needed && runs.readRun().phase == ScanPhase.Completed) {
