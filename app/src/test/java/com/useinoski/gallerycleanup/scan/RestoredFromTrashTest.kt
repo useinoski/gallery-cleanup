@@ -123,7 +123,8 @@ class RestoredFromTrashTest {
             observer.onBatch(listOf(item, other))
 
             assertEquals(0, calls)
-            assertOnlyPeoplePending(store, key, otherKey)
+            // Both rows can carry the same scan time, so compare as a set, not in list order.
+            assertEquals(setOf(key, otherKey), store.observePending(MediaCategory.People).first().map { it.key }.toSet())
         }
     }
 

@@ -40,7 +40,8 @@ class TrashStaleUriRetryTest {
         // First check: odd counts as present (unparseable), so all three go to the first request.
         assertEquals(listOf(good, gone, odd), h.requests[0])
         // Retry: odd is left out before the check; the check runs once more and drops image 2.
-        assertEquals(listOf(listOf(good, gone, odd), listOf(good)), h.checks)
+        // h.checks records what each check was asked, not what it answered.
+        assertEquals(listOf(listOf(good, gone, odd), listOf(good, gone)), h.checks)
         assertEquals(listOf(good), h.requests[1])
         h.coordinator.onResult(true)
         assertEquals(listOf(listOf(h.items[0].key)), h.trashed)
