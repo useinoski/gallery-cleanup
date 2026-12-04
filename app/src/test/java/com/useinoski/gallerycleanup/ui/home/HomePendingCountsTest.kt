@@ -57,7 +57,12 @@ class HomePendingCountsTest {
         add(11, MediaCategory.ChatImages)
         add(5, MediaCategory.People, MediaCategory.Videos, type = MediaType.Video)
         add(6, MediaCategory.People)
-        add(7, type = MediaType.Audio, scanCategory = ScanCategory.Audio)
+        add(7, MediaCategory.Music, type = MediaType.Audio, scanCategory = ScanCategory.Audio)
+        add(12, MediaCategory.OtherAudio, type = MediaType.Audio, scanCategory = ScanCategory.Audio)
+        add(13, MediaCategory.OtherAudio, type = MediaType.Audio, scanCategory = ScanCategory.Audio)
+        // A v1 audio row with no category rows yet. No tile counts it until
+        // the rescan files it as Music or OtherAudio.
+        add(14, type = MediaType.Audio, scanCategory = ScanCategory.Audio)
         val kept = add(8, MediaCategory.Immodest)
         store.markKept(listOf(kept.key))
         val failed = add(9, MediaCategory.Sensitive)
@@ -80,31 +85,29 @@ class HomePendingCountsTest {
 
         val tiles = observeHomePendingCounts(store).first()
         val expectedIds = mapOf(
-            ScanCategory.Sensitive to listOf(2L),
-            ScanCategory.Immodest to listOf(1L),
-            ScanCategory.AlcoholGambling to listOf(3L),
-            ScanCategory.People to listOf(6L, 5L),
-            ScanCategory.Video to listOf(5L),
+            MediaCategory.Sensitive to listOf(2L),
+            MediaCategory.Immodest to listOf(1L),
+            MediaCategory.Experimental to listOf(3L),
+            MediaCategory.People to listOf(6L, 5L),
+            MediaCategory.Videos to listOf(5L),
+            MediaCategory.Music to listOf(7L),
+            MediaCategory.OtherAudio to listOf(13L, 12L),
         )
-        assertEquals(expectedIds.keys, homeMediaCategories.keys)
-        homeMediaCategories.forEach { (tile, category) ->
-            val pending = store.observePending(category).first()
+        assertEquals(expectedIds.keys.toList(), homeTiles)
+        homeTiles.forEach { tile ->
+            val pending = store.observePending(tile).first()
             assertEquals(tile.name, expectedIds.getValue(tile), pending.map { it.mediaStoreId })
             assertEquals(tile.name, pending.size, tiles[tile])
         }
-        val audio = store.observePending(ScanCategory.Audio).first()
-        assertEquals(listOf(7L), audio.map { it.mediaStoreId })
-        assertEquals(audio.size, tiles[ScanCategory.Audio])
 
         val mediaCounts = store.observePendingMediaCategoryCounts().first()
         assertEquals(MediaCategory.entries.toSet(), mediaCounts.keys)
-        val categoriesWithoutTiles = mediaCounts.keys - homeMediaCategories.values.toSet()
+        val categoriesWithoutTiles = mediaCounts.keys - homeTiles.toSet()
         assertEquals(
             emptyMap<MediaCategory, Int>(),
             mediaCounts.filterKeys { it in categoriesWithoutTiles }.filterValues { it != 0 },
         )
         assertEquals(1, store.observePendingCounts().first()[ScanCategory.Screenshot])
-        assertEquals(0, tiles[ScanCategory.Screenshot])
-        assertEquals(expectedIds.values.sumOf { it.size } + audio.size, tiles.flagged)
+        assertEquals(expectedIds.values.sumOf { it.size }, tiles.flagged)
     }
 }

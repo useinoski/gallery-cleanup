@@ -43,10 +43,15 @@ package com.useinoski.gallerycleanup.model
  * [MediaItem.size].
  *
  * [isMusic] is `IS_MUSIC`. True only when the store set that flag. False for
- * a voice note, for other audio the store does not call music, and for
- * images and videos, which have no such column. The flag alone does not make
- * a file [MediaCategory.Music]: voice notes are excluded from that category
- * even when the flag is set. The rule that excludes them is a later change.
+ * other audio the store does not call music, and for images and videos,
+ * which have no such column. The flag alone does not make a file
+ * [MediaCategory.Music]: voice notes are excluded from that category even
+ * when the flag is set. `MusicOrVoiceNoteRule` in `:core:media` applies that
+ * exclusion.
+ *
+ * [isRecording] is `IS_RECORDING` (Android 12 and later). True when the store
+ * says a recorder app made the file. False on Android 11, which has no such
+ * column, and for images and videos. A recording is a voice note.
  */
 data class MediaItemMetadata(
     val type: MediaType,
@@ -59,4 +64,5 @@ data class MediaItemMetadata(
     val durationMillis: Long?,
     val isMusic: Boolean,
     val size: Long,
+    val isRecording: Boolean = false,
 )

@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.media.category
 import com.useinoski.gallerycleanup.model.CategoryRule
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItemMetadata
+import com.useinoski.gallerycleanup.model.MediaType
 import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -25,6 +26,25 @@ class CompositeCategoryRuleTest {
             setOf(MediaCategory.OldItems),
             rules.categorize(chatScreenshot),
         )
+    }
+
+    @Test
+    fun standardRulesSplitAudioAndKeepTheAgeMatch() {
+        val rules = standardCategoryRules(clock)
+        val oldSong = imageAt(
+            folder = "Music/",
+            name = "song.mp3",
+            type = MediaType.Audio,
+            dateAdded = epochSeconds(LocalDate.parse("2020-01-01")),
+        ).copy(isMusic = true)
+        val newVoiceNote = imageAt(
+            folder = "WhatsApp/Media/WhatsApp Voice Notes/202648/",
+            name = "PTT-20261120-WA0001.opus",
+            type = MediaType.Audio,
+            dateAdded = epochSeconds(LocalDate.parse("2026-11-20")),
+        ).copy(isMusic = true)
+        assertEquals(setOf(MediaCategory.OldItems, MediaCategory.Music), rules.categorize(oldSong))
+        assertEquals(setOf(MediaCategory.OtherAudio), rules.categorize(newVoiceNote))
     }
 
     @Test

@@ -60,12 +60,14 @@ fun ReviewRoute(
 }
 
 /**
- * Adapter for callers that still hold a [ScanCategory] (today `:app`).
- * Move `:app` to the [MediaCategory] overload, then delete this one.
+ * Adapter for callers that still hold a [ScanCategory]. `:app` has moved to
+ * the [MediaCategory] overload, so nothing calls this now; delete it in a
+ * later cleanup.
  *
  * Categories with a [MediaCategory] twin ([toMediaCategoryOrNull]) call the
- * overload above. Audio (the scanner writes no `item_category` rows for it)
- * and Unflagged keep the old query on the scan bucket, unblurred. As above,
+ * overload above. Audio (a scan bucket row cannot say Music or OtherAudio;
+ * open those two lists with the [MediaCategory] overload) and Unflagged keep
+ * the old query on the scan bucket, unblurred. As above,
  * an empty list is "not in any list", not "clean".
  *
  * Kotlin lets two functions share a name when the parameter types differ,

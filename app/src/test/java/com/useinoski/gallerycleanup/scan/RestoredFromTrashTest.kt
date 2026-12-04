@@ -8,6 +8,7 @@ import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
+import com.useinoski.gallerycleanup.ui.home.homeTiles
 import com.useinoski.gallerycleanup.ui.home.observeHomePendingCounts
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -171,9 +172,12 @@ class RestoredFromTrashTest {
 
     private suspend fun assertOnlyPeoplePending(store: RoomScanResultStore, vararg keys: MediaKey) {
         val counts = observeHomePendingCounts(store).first()
+        for (tile in homeTiles) {
+            val expected = if (tile == MediaCategory.People) keys.size else 0
+            assertEquals(tile.name, expected, counts[tile])
+        }
         for (category in ScanCategory.entries) {
             val expected = if (category == ScanCategory.People) keys.toList() else emptyList()
-            assertEquals(category.name, expected.size, counts[category])
             assertEquals(category.name, expected, store.observePending(category).first().map { it.key })
         }
         for (category in MediaCategory.entries) {

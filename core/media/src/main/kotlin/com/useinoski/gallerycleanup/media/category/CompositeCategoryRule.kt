@@ -31,6 +31,7 @@ class CompositeCategoryRule(
 
 /**
  * Metadata rules used by the scanner. Age applies to all supported media.
+ * [MusicOrVoiceNoteRule] files every audio item as Music or OtherAudio.
  *
  * [oldItemMonths] defaults to six. [clock] decides "today" for the old-item
  * rule. Pass [Clock.fixed] from a test.
@@ -38,4 +39,9 @@ class CompositeCategoryRule(
 fun standardCategoryRules(
     clock: Clock,
     oldItemMonths: OldItemMonths = OldItemMonths.Six,
-): CategoryRule = OldItemRule(clock = clock, months = oldItemMonths)
+): CategoryRule = CompositeCategoryRule(
+    listOf(
+        OldItemRule(clock = clock, months = oldItemMonths),
+        MusicOrVoiceNoteRule,
+    ),
+)

@@ -32,7 +32,8 @@ package com.useinoski.gallerycleanup.model
  * - `People` → [People]
  * - `Video` → [Videos]
  * - `Audio` → [Music] or [OtherAudio]. The stored row has no IS_MUSIC
- *   column, so the database alone cannot split it.
+ *   column, so the database alone cannot split it. The scanner reads the
+ *   flag from MediaStore and writes one of the two to `item_category`.
  * - `AlcoholGambling` → [Experimental]
  * - `Unflagged` → no category here. An empty match set is not a value of
  *   this type.
@@ -107,8 +108,9 @@ enum class MediaCategory(
     /**
      * Audio that MediaStore flags with IS_MUSIC, excluding voice notes.
      * A voice note belongs to [OtherAudio] even when that flag is set.
-     * No rule here applies the exclusion yet. [MediaItemMetadata.isMusic] is
-     * the flag the rule will read.
+     * `MusicOrVoiceNoteRule` in `:core:media` reads
+     * [MediaItemMetadata.isMusic] and applies the exclusion. Every audio
+     * file is exactly one of [Music] or [OtherAudio].
      */
     Music(
         id = "music",

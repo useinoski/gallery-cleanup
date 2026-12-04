@@ -67,4 +67,6 @@
     <string name="category_suggestive">Suggestive</string>
     <string name="category_alcohol_gambling">Experimental</string>
     <string name="category_people">People</string>
+    <string name="category_music">Music</string>
+    <string name="category_other_audio">Voice notes and other audio</string>
 </resources>

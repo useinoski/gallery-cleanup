@@ -8,6 +8,7 @@ import com.useinoski.gallerycleanup.data.RoomScanResultStore
 import com.useinoski.gallerycleanup.data.roomScanResultStore
 import com.useinoski.gallerycleanup.media.LibraryScanner
 import com.useinoski.gallerycleanup.media.MediaPermissions
+import com.useinoski.gallerycleanup.media.MediaStoreAudioFacts
 import com.useinoski.gallerycleanup.media.MediaStoreMediaRepository
 import com.useinoski.gallerycleanup.media.MediaStoreVolumeStamps
 import com.useinoski.gallerycleanup.media.ReadableLibrary
@@ -60,6 +61,7 @@ internal object ScanRuntime {
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
                 systemTrash = MediaStoreSystemTrash(appContext.contentResolver),
+                audioFacts = MediaStoreAudioFacts(appContext.contentResolver),
                 classifyImage = classifier::classify,
             )
             val preferences = GalleryPreferences(

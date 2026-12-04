@@ -7,10 +7,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import com.useinoski.gallerycleanup.data.CategoryCounts
-import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.model.LibraryAccess
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaType
 import com.useinoski.gallerycleanup.model.PermissionState
 import com.useinoski.gallerycleanup.model.ScanPhase
@@ -18,6 +17,8 @@ import com.useinoski.gallerycleanup.model.ScanProgress
 import com.useinoski.gallerycleanup.model.ScanRun
 import com.useinoski.gallerycleanup.model.TypeProgress
 import com.useinoski.gallerycleanup.ui.home.HomeScreen
+import com.useinoski.gallerycleanup.ui.home.HomeTileCounts
+import com.useinoski.gallerycleanup.ui.home.homeTiles
 import com.useinoski.gallerycleanup.ui.onboarding.OnboardingScreen
 import com.useinoski.gallerycleanup.ui.permission.PermissionGate
 import com.useinoski.gallerycleanup.ui.theme.GalleryTheme
@@ -302,13 +303,14 @@ class GalleryScreenTest {
 
     @Test
     fun aFinishedScanShowsOneCountPerFlaggedCategory() {
-        val flagged = CategoryCounts(
-            pending = ScanCategory.entries.associateWith { category ->
+        val flagged = HomeTileCounts(
+            pending = homeTiles.associateWith { category ->
                 when (category) {
-                    ScanCategory.Sensitive -> 2
-                    ScanCategory.People -> 5
-                    ScanCategory.Video -> 1
-                    ScanCategory.Screenshot -> 3
+                    MediaCategory.Sensitive -> 2
+                    MediaCategory.People -> 5
+                    MediaCategory.Videos -> 1
+                    MediaCategory.Music -> 7
+                    MediaCategory.OtherAudio -> 4
                     else -> 0
                 }
             },
@@ -345,6 +347,10 @@ class GalleryScreenTest {
         compose.onNodeWithText("Videos: 1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Suggestive: 0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Experimental: 0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Music: 7").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Review Music").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Review Voice notes and other audio").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Screenshots", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Unflagged").assertCountEquals(0)
         compose.onNodeWithText("Review Nudity").performScrollTo().assertIsDisplayed()
@@ -355,10 +361,10 @@ class GalleryScreenTest {
 
     @Test
     fun aReviewButtonOpensThatCategory() {
-        val opened = mutableListOf<ScanCategory>()
-        val flagged = CategoryCounts(
-            pending = ScanCategory.entries.associateWith { category ->
-                if (category == ScanCategory.Sensitive) 2 else 0
+        val opened = mutableListOf<MediaCategory>()
+        val flagged = HomeTileCounts(
+            pending = homeTiles.associateWith { category ->
+                if (category == MediaCategory.Sensitive || category == MediaCategory.OtherAudio) 2 else 0
             },
         )
         compose.setContent {
@@ -390,7 +396,9 @@ class GalleryScreenTest {
             }
         }
         compose.onNodeWithText("Review Nudity").performScrollTo().performClick()
-        assertEquals(listOf(ScanCategory.Sensitive), opened)
+        compose.onNodeWithText("Review Voice notes and other audio").performScrollTo().performClick()
+        assertEquals(listOf(MediaCategory.Sensitive, MediaCategory.OtherAudio), opened)
+        compose.onAllNodesWithText("Review Music").assertCountEquals(0)
         compose.onAllNodesWithText("Review Suggestive").assertCountEquals(0)
     }
 

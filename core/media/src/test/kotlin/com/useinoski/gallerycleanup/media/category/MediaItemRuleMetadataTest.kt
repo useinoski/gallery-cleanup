@@ -1,10 +1,13 @@
 package com.useinoski.gallerycleanup.media.category
 
+import com.useinoski.gallerycleanup.media.AudioFacts
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaItemMetadata
 import com.useinoski.gallerycleanup.model.MediaType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MediaItemRuleMetadataTest {
@@ -35,6 +38,19 @@ class MediaItemRuleMetadataTest {
             ),
             item.toRuleMetadata(),
         )
+    }
+
+    @Test
+    fun audioFlagsComeFromTheLookupNotTheItem() {
+        val song = item.copy(type = MediaType.Audio, path = "Music/song.mp3", mimeType = "audio/mpeg")
+        val plain = song.toRuleMetadata()
+        assertFalse(plain.isMusic)
+        assertFalse(plain.isRecording)
+        val flagged = song.toRuleMetadata(AudioFacts(isMusic = true, isRecording = true))
+        assertTrue(flagged.isMusic)
+        assertTrue(flagged.isRecording)
+        assertEquals("Music/", flagged.relativePath)
+        assertEquals("song.mp3", flagged.displayName)
     }
 
     @Test

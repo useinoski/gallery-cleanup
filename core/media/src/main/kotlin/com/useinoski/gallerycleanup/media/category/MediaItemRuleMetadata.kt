@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.media.category
 
+import com.useinoski.gallerycleanup.media.AudioFacts
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaItemMetadata
 
@@ -8,8 +9,12 @@ import com.useinoski.gallerycleanup.model.MediaItemMetadata
  *
  * The old-item rule falls back to [MediaItem.dateAdded] until the scan query
  * carries `DATE_TAKEN`.
+ *
+ * [MediaItem] has no IS_MUSIC or IS_RECORDING flag, so the scanner looks
+ * them up for audio and passes them as [audio]. Without it both flags are
+ * false, which files audio as OtherAudio.
  */
-fun MediaItem.toRuleMetadata(): MediaItemMetadata {
+fun MediaItem.toRuleMetadata(audio: AudioFacts = AudioFacts.NONE): MediaItemMetadata {
     val nameStart = (path?.lastIndexOf('/') ?: -1) + 1
     return MediaItemMetadata(
         type = type,
@@ -20,7 +25,8 @@ fun MediaItem.toRuleMetadata(): MediaItemMetadata {
         dateAdded = dateAdded,
         dateModified = null,
         durationMillis = null,
-        isMusic = false,
+        isMusic = audio.isMusic,
         size = size,
+        isRecording = audio.isRecording,
     )
 }

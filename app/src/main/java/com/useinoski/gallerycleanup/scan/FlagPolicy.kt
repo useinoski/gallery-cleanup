@@ -59,7 +59,9 @@ internal object FlagPolicy {
     private const val FACE_THRESHOLD = 1f
 
     const val VIDEO_RULE = "video-manual-review|v1"
-    const val AUDIO_RULE = "audio-manual-review|v1"
+    // v2: audio is split into Music and OtherAudio. Bumping the version makes
+    // rows from v1 (no category rows) eligible for the rescan pass once.
+    const val AUDIO_RULE = "audio-manual-review|v2"
     const val NONE = "none"
 
     fun decide(signals: ImageSignals): FlagDecision {
