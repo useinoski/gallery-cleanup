@@ -74,7 +74,6 @@ dependencies {
     implementation(project(":core:media"))
     implementation(project(":core:data"))
     implementation(project(":feature:review"))
-    implementation(project(":feature:locked"))
     implementation(project(":detection"))
 
     implementation(libs.androidx.core.ktx)
@@ -130,7 +129,7 @@ listOf("debug", "release").forEach { variant ->
                     error(
                         "Merged manifest ${manifest.path} contains forbidden permissions: " +
                             permissions.joinToString() +
-                            ". Gallery Cleanup must not ship INTERNET, ACCESS_NETWORK_STATE, " +
+                            ". Tahir must not ship INTERNET, ACCESS_NETWORK_STATE, " +
                             "MANAGE_EXTERNAL_STORAGE, or MANAGE_MEDIA.",
                     )
                 }

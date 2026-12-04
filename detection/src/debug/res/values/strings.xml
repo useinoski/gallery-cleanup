@@ -4,8 +4,8 @@
     <string name="nsfw_labeler_heading">Label photos on this phone</string>
     <string name="nsfw_labeler_privacy">Labels stay in app-private storage and are deleted on uninstall. Copy summary copies totals only. Nothing is uploaded.</string>
     <string name="nsfw_labeler_loading">Loading photos…</string>
-    <string name="nsfw_labeler_need_access">This screen only reads photos Gallery Cleanup is already allowed to see. Open Gallery Cleanup and allow photos, then come back. It does not ask for a new permission.</string>
-    <string name="nsfw_labeler_empty">No photos are visible. Allow photos in Gallery Cleanup, then come back.</string>
+    <string name="nsfw_labeler_need_access">This screen only reads photos Tahir is already allowed to see. Open Tahir and allow photos, then come back. It does not ask for a new permission.</string>
+    <string name="nsfw_labeler_empty">No photos are visible. Allow photos in Tahir, then come back.</string>
     <string name="nsfw_labeler_list_failed">The photo list could not be read. Nothing was uploaded.</string>
     <string name="nsfw_labeler_progress">Labeled %1$d of %2$d</string>
     <string name="nsfw_labeler_position">Photo %1$d of %2$d</string>
@@ -27,7 +27,7 @@
     <string name="nsfw_labeler_copied">Copied aggregate numbers only.</string>
     <string name="nsfw_labeler_clip_label">NSFW aggregates</string>
     <string name="nsfw_labeler_failed">Evaluation stopped. Nothing was uploaded.</string>
-    <string name="nsfw_labeler_access_lost">Photo access was removed. Allow photos in Gallery Cleanup, then open this screen again.</string>
+    <string name="nsfw_labeler_access_lost">Photo access was removed. Allow photos in Tahir, then open this screen again.</string>
     <string name="nsfw_labeler_need_labels">Label at least one photo before running evaluation.</string>
     <string name="nsfw_labeler_finished">Evaluation finished. The table is aggregates only.</string>
     <string name="nsfw_labeler_all_labeled">Every visible photo has a label. You can change one, or run evaluation.</string>

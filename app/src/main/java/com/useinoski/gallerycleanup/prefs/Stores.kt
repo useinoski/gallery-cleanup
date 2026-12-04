@@ -8,7 +8,7 @@ interface OnboardingStore {
     fun setComplete()
 }
 
-/** The user asked Gallery Cleanup to count audio. Separate from the system grant. */
+/** The user asked Tahir to count audio. Separate from the system grant. */
 interface AudioScanStore {
     fun isEnabled(): Boolean
     fun setEnabled(enabled: Boolean)

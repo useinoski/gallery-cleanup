@@ -1,4 +1,4 @@
-# R8 rules for the release build of Gallery Cleanup.
+# R8 rules for the release build of Tahir.
 #
 # Room, WorkManager, Compose, coroutines and ML Kit ship their own keep rules
 # inside their AARs. Only what those do not cover is listed here.

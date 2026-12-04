@@ -23,7 +23,6 @@ import com.useinoski.gallerycleanup.data.RoomScanResultStore
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.data.roomScanResultStore
-import com.useinoski.gallerycleanup.locked.LockedFolderImporter
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
 import kotlinx.coroutines.Dispatchers
@@ -151,26 +150,9 @@ private fun ReviewRouteBody(
                 }
         }
     }
-    // Lock: copy into the locked folder, then the system's own delete
-    // dialog for the originals (createDeleteRequest, not trash; see
-    // LockCoordinator).
-    val lockRequests = remember(appContext) {
-        TrashRequestFactory { uris ->
-            MediaStore.createDeleteRequest(appContext.contentResolver, uris.map(Uri::parse)).intentSender
-        }
-    }
-    val lockVault = remember(appContext) { ImporterLockVault(LockedFolderImporter(appContext)) }
     val viewModel: ReviewViewModel = viewModel(
         key = "review-${reviewCategory.key}",
-        factory = reviewViewModelFactory(
-            reviewCategory,
-            pending,
-            decisions,
-            trashRequests,
-            uriExists,
-            lockRequests = lockRequests,
-            lockVault = lockVault,
-        ),
+        factory = reviewViewModelFactory(reviewCategory, pending, decisions, trashRequests, uriExists),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val storedSelection by viewModel.selection.collectAsStateWithLifecycle()
@@ -186,19 +168,6 @@ private fun ReviewRouteBody(
         val launch = trashLaunch ?: return@LaunchedEffect
         trashLauncher.launch(IntentSenderRequest.Builder(launch.request).build())
         viewModel.onTrashLaunched(launch.id)
-    }
-    val lockRunning by viewModel.lockRunning.collectAsStateWithLifecycle()
-    val lockLaunch by viewModel.lockLaunch.collectAsStateWithLifecycle()
-    val lockCopying by viewModel.lockCopying.collectAsStateWithLifecycle()
-    // A separate launcher, so a delete result can never be read as a trash
-    // result or the other way round.
-    val lockLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result -> viewModel.onLockResult(result.resultCode == Activity.RESULT_OK) }
-    LaunchedEffect(lockLaunch) {
-        val launch = lockLaunch ?: return@LaunchedEffect
-        lockLauncher.launch(IntentSenderRequest.Builder(launch.request).build())
-        viewModel.onLockLaunched(launch.id)
     }
     val selectedKeys = visibleSelection(state, storedSelection)
     // The review screen is not its own activity. The system back gesture and
@@ -222,9 +191,7 @@ private fun ReviewRouteBody(
         onClearSelection = viewModel::clearSelection,
         onKeep = viewModel::keepSelected,
         onTrash = viewModel::trashSelected,
-        onLock = if (viewModel.lockAvailable) viewModel::lockSelected else null,
-        lockCopying = lockCopying,
-        actionsEnabled = !trashRunning && !lockRunning,
+        actionsEnabled = !trashRunning,
         keepNotice = notice,
         onUndoKeep = viewModel::undoKeep,
         onDismissKeepNotice = viewModel::dismissKeepNotice,
@@ -280,24 +247,5 @@ private class StoreReviewDecisions(
 
     override suspend fun markTrashed(keys: Collection<MediaKey>) {
         store.markTrashed(keys)
-    }
-
-    override suspend fun removeLocked(keys: Collection<MediaKey>) {
-        store.remove(keys)
-    }
-}
-
-/** [LockVault] over the locked folder module's importer. */
-private class ImporterLockVault(
-    private val importer: LockedFolderImporter,
-) : LockVault {
-    override suspend fun stage(item: TrashItem): String = importer.stage(item.uri, item.key.type)
-
-    override suspend fun commit(ids: List<String>) {
-        importer.commit(ids)
-    }
-
-    override suspend fun discard(ids: List<String>) {
-        importer.discard(ids)
     }
 }

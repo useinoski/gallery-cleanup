@@ -1,6 +1,6 @@
-# Gallery Cleanup
+# Tahir
 
-Gallery Cleanup is a privacy-first gallery cleanup app for Android. It counts the photos, videos, and audio already on the phone, and later it will flag items the user may want to remove. The user decides, per item, whether to keep it, move it to a locked folder, or send it to the system trash.
+Tahir is a privacy-first gallery cleanup app for Android. It counts the photos, videos, and audio already on the phone, and later it will flag items the user may want to remove. The user decides, per item, whether to keep it or send it to the system trash.
 
 Nothing is uploaded. There is no account, no backend, and no analytics. The app does not declare a usable `INTERNET` permission.
 
@@ -40,7 +40,7 @@ The release build (R8 shrinking, upload-key signing) and every Play Console answ
 
 ## Manifest guard
 
-Gallery Cleanup must not ship these permissions, even if a later library tries to add them:
+Tahir must not ship these permissions, even if a later library tries to add them:
 
 - `android.permission.INTERNET`
 - `android.permission.ACCESS_NETWORK_STATE`
@@ -67,8 +67,7 @@ Auto Backup is off (`android:allowBackup="false"`). `res/xml/backup_rules.xml` a
 | `:core:model` | Dev 1 | Shared types, including the `ScanStore` contract the scan writes through |
 | `:core:media` | Dev 1 | Permission rules, MediaStore paging, and the library scanner |
 | `:core:data` | Dev 2 | Room `ScanStore`, plus review rows for keep / trash. The app still binds the in-memory store |
-| `:feature:review` | Dev 2 | Review UI, trash, keep, and the Lock action |
-| `:feature:locked` | Dev 2 | The locked folder: private storage, screen-lock unlock, Move out and Delete |
+| `:feature:review` | Dev 2 | Empty. Review UI, trash, and keep go here |
 | `:detection` | ML specialist | Detector contract only. No model yet |
 
 ```
@@ -98,6 +97,7 @@ Google Play's photo and video policy allows broad library access for a gallery m
 
 ## What is left for later
 
+- Deletion and trash (`:feature:review`)
 - Pointing `ScanRuntime.store()` at `roomScanResultStore` (`:core:data`). That class implements `ScanStore` and survives process death. The app still binds the in-memory stand-in, which does not. The worker already resumes from whatever `ScanStore` it is given.
 - ML Kit (`:detection`). When it is added, use the bundled artifacts `com.google.mlkit:face-detection` and `com.google.mlkit:image-labeling`. Do not use `com.google.android.gms:play-services-mlkit-*`. The scan calls `ScanBatchObserver`, which is a no-op until a detector is bound there.
 
