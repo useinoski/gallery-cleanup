@@ -2,7 +2,7 @@ package com.useinoski.gallerycleanup.detection.label
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.google.mlkit.common.MlKit
+import com.useinoski.gallerycleanup.detection.mlkit.MlKitStartup
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeler
 import com.google.mlkit.vision.label.ImageLabeling
@@ -88,7 +88,7 @@ class ImageLabelCategoryDetector(
 
     private fun client(): ImageLabeler {
         client?.let { return it }
-        MlKit.initialize(appContext)
+        MlKitStartup.start(appContext)
         val options = ImageLabelerOptions.Builder()
             .setConfidenceThreshold(confidenceFloor)
             .build()
