@@ -73,6 +73,8 @@ internal object NsfwEvalMetrics {
             tuning = tuning,
             heldOut = heldOut,
             choice = choice,
+            levels = AppCutoffs.levels.map { NudityLevelEval.current(items, it) },
+            suggestions = NudityLevelEval.targets.map { NudityLevelEval.suggest(items, it) },
         )
     }
 
@@ -80,10 +82,15 @@ internal object NsfwEvalMetrics {
      * Best qualifying row, or null when none meet the precision and
      * false-positive caps. Null rates do not qualify: a half with no
      * explicit photos has no recall, and a half with no not-explicit photos
-     * has no false-positive rate.
+     * has no false-positive rate. The caps default to the main gate's; the
+     * strictness-level suggestions pass their own.
      */
-    fun selectThreshold(rows: List<GateRow>): GateRow? {
-        val qualifying = rows.filter { qualifies(it) }
+    fun selectThreshold(
+        rows: List<GateRow>,
+        minPrecision: Double = MIN_PRECISION,
+        maxFalsePositiveRate: Double = MAX_FALSE_POSITIVE_RATE,
+    ): GateRow? {
+        val qualifying = rows.filter { qualifies(it, minPrecision, maxFalsePositiveRate) }
         if (qualifying.isEmpty()) return null
         return qualifying.reduce { best, row -> if (beats(row, best)) row else best }
     }
@@ -127,6 +134,8 @@ internal object NsfwEvalMetrics {
         report.tuning.immodestRows.forEach { row -> appendLine("  ${formatImmodestRow(row)}") }
         appendLine("  held-out")
         report.heldOut.immodestRows.forEach { row -> appendLine("  ${formatImmodestRow(row)}") }
+        appendLine()
+        appendLevels(report)
     }
 
     private fun StringBuilder.appendHalf(half: HalfReport) {
@@ -227,6 +236,8 @@ internal data class NsfwEvalReport(
     val tuning: HalfReport,
     val heldOut: HalfReport,
     val choice: ChosenThreshold?,
+    val levels: List<LevelResult> = emptyList(),
+    val suggestions: List<LevelSuggestion> = emptyList(),
 )
 
 internal fun formatThreshold(threshold: Double): String =
@@ -310,12 +321,11 @@ private fun immodestRow(items: List<LabeledScore>, threshold: Double): ImmodestR
     )
 }
 
-private fun qualifies(row: GateRow): Boolean {
+private fun qualifies(row: GateRow, minPrecision: Double, maxFalsePositiveRate: Double): Boolean {
     val precision = row.confusion.precision ?: return false
-    val recall = row.confusion.recall ?: return false
+    if (row.confusion.recall == null) return false
     val falsePositiveRate = row.confusion.falsePositiveRate ?: return false
-    return precision >= NsfwEvalMetrics.MIN_PRECISION &&
-        falsePositiveRate <= NsfwEvalMetrics.MAX_FALSE_POSITIVE_RATE
+    return precision >= minPrecision && falsePositiveRate <= maxFalsePositiveRate
 }
 
 /** True when [candidate] should replace [current]. Both rows already qualify. */

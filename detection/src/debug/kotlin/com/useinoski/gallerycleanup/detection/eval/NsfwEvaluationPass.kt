@@ -30,7 +30,10 @@ internal class NsfwEvaluationPass(
         openSession = { MarqoNsfwScoreSession(context.applicationContext) },
         decode = { mediaId ->
             withContext(Dispatchers.IO) {
-                NsfwPhotoQueue(context.applicationContext.contentResolver).decode(mediaId)
+                // The scan's size, not the labeler's display size: a score
+                // must match what a scan would store for the same photo.
+                NsfwPhotoQueue(context.applicationContext.contentResolver)
+                    .decode(mediaId, AppCutoffs.SCAN_LONG_SIDE_PX)
             }
         },
     )
