@@ -137,6 +137,7 @@ internal class ReviewViewModel(
         uriFor = ::uriForKey,
         exists = uriExists,
         awaitGrid = { uiState.first { it !is ReviewUiState.Loading } },
+        readable = ::isMediaStoreUri,
     )
 
     /** The next system trash dialog to show, or null. See [TrashCoordinator.launch]. */

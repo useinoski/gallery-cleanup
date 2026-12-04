@@ -41,6 +41,12 @@ private object NoCategoryRule : CategoryRule {
  *
  * Before classification, a trashed row returns to pending if its file
  * appears in the batch. Normal MediaStore queries exclude files still in trash.
+ * The page was read a little earlier, though, and the user may have trashed
+ * one of its files since. So only the rows that are Trashed here are checked
+ * against [systemTrash], and a file the system still has in its trash stays
+ * Trashed. If that check fails with anything but a [SecurityException], the
+ * rows are restored as before; the scanner's reconcile pass at the end still
+ * marks a trashed file removed, because a normal query no longer returns it.
  *
  * Videos and audio are not decoded. Videos go to [ScanCategory.Video] and
  * audio goes to [ScanCategory.Audio], which are the manual-review buckets
@@ -70,6 +76,7 @@ internal class DetectionBatchObserver(
     private val parallelism: Int = PARALLELISM,
     private val clock: () -> Long = System::currentTimeMillis,
     private val categoryRule: CategoryRule = NoCategoryRule,
+    private val systemTrash: SystemTrash = SystemTrash.NONE,
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -85,7 +92,7 @@ internal class DetectionBatchObserver(
         for (item in items) {
             latest[MediaKey(item.type, item.id)] = item
         }
-        results.restoreTrashed(latest.keys)
+        restoreUntrashed(latest.keys)
         val kept = results.keptKeys()
         val pending = ArrayList<MediaItem>(latest.size)
         for ((key, item) in latest) {
@@ -149,6 +156,23 @@ internal class DetectionBatchObserver(
             }
         }
         if (failed.isNotEmpty()) results.recordFailures(failed)
+    }
+
+    /** Trashed rows in this page go back to pending, unless the system still has them in its trash. */
+    private suspend fun restoreUntrashed(keys: Collection<MediaKey>) {
+        val trashedRows = results.trashedKeys(keys)
+        if (trashedRows.isEmpty()) return
+        val stillInTrash = try {
+            systemTrash.trashed(trashedRows)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (revoked: SecurityException) {
+            throw revoked
+        } catch (failure: Exception) {
+            Log.w(TAG, "system trash check failed; restoring ${trashedRows.size} rows", failure)
+            emptySet()
+        }
+        results.restoreTrashed(trashedRows - stillInTrash)
     }
 
     private suspend fun toResult(item: MediaItem): ItemOutcome.Scored {

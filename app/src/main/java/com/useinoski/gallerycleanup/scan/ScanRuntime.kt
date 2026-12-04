@@ -59,6 +59,7 @@ internal object ScanRuntime {
             val observer = DetectionBatchObserver(
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
+                systemTrash = MediaStoreSystemTrash(appContext.contentResolver),
                 classifyImage = classifier::classify,
             )
             val preferences = GalleryPreferences(

@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.data
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaKey
 import com.useinoski.gallerycleanup.model.MediaType
@@ -320,6 +321,74 @@ class RoomScanResultStoreTest {
 
         assertEquals(keys.toSet(), store.observePending(ScanCategory.Screenshot).first().map { it.key }.toSet())
     }
+
+    @Test
+    fun trashedKeysReturnsOnlyTrashedRows() = runBlocking {
+        val trashed = sample(id = 1)
+        val kept = sample(id = 2)
+        val pending = sample(id = 3)
+        val trashedVideo = sample(id = 1, type = MediaType.Video)
+        val unknown = MediaKey(MediaType.Audio, 99)
+        store.upsert(listOf(trashed, kept, pending, trashedVideo))
+        store.markKept(listOf(kept.key))
+        store.markTrashed(listOf(trashed.key, trashedVideo.key))
+
+        assertTrue(store.trashedKeys(emptyList()).isEmpty())
+        assertEquals(
+            setOf(trashed.key, trashedVideo.key),
+            store.trashedKeys(listOf(trashed.key, kept.key, pending.key, trashedVideo.key, unknown)),
+        )
+    }
+
+    @Test
+    fun trashedKeysHandlesMoreThanOneSqlChunk() = runBlocking {
+        val rows = (1L..501L).map { id -> sample(id = id) }
+        store.upsert(rows)
+        store.markTrashed(rows.map { it.key })
+
+        assertEquals(rows.map { it.key }.toSet(), store.trashedKeys(rows.map { it.key }))
+    }
+
+    @Test
+    fun statusChangesLeaveEveryOtherColumnAndTheCategoriesUnchanged() = runBlocking {
+        val scored = sample(
+            id = 7,
+            category = ScanCategory.Sensitive,
+            confidence = 0.83f,
+            modelVersion = "nsfw-3",
+            scannedAtEpochMillis = 4_242,
+        )
+        val failing = sample(id = 8, type = MediaType.Video, category = ScanCategory.Video)
+        store.upsert(listOf(scored, failing))
+        store.recordFailure(failing.key, failing.contentUri, scannedAtEpochMillis = 5_000)
+        store.recordFailure(failing.key, failing.contentUri, scannedAtEpochMillis = 6_000)
+        store.replaceCategories(scored.key, setOf(MediaCategory.Sensitive, MediaCategory.People))
+        store.replaceCategories(failing.key, setOf(MediaCategory.Videos))
+        val keys = listOf(scored.key, failing.key)
+        val rowsBefore = keys.associateWith { key -> dao.find(key.id, key.type)!! }
+        val categoriesBefore = keys.associateWith { key -> categoriesOf(key) }
+        assertEquals(AnalysisOutcome.Failed, rowsBefore.getValue(failing.key).analysisOutcome)
+        assertEquals(2, rowsBefore.getValue(failing.key).failureCount)
+
+        suspend fun assertOnlyStatusIs(status: ReviewStatus) {
+            for (key in keys) {
+                assertEquals("$status $key", rowsBefore.getValue(key).copy(reviewStatus = status), dao.find(key.id, key.type))
+                assertEquals("$status $key", categoriesBefore.getValue(key), categoriesOf(key))
+            }
+        }
+
+        store.markTrashed(keys)
+        assertOnlyStatusIs(ReviewStatus.Trashed)
+        store.restoreTrashed(keys)
+        assertOnlyStatusIs(ReviewStatus.Pending)
+        store.markKept(keys)
+        assertOnlyStatusIs(ReviewStatus.Kept)
+        store.markPending(keys)
+        assertOnlyStatusIs(ReviewStatus.Pending)
+    }
+
+    private suspend fun categoriesOf(key: MediaKey): Set<MediaCategory> =
+        database.itemCategoryDao().categoryIds(key.id, key.type).toSet()
 
     @Test
     fun batchesLargerThanOneSqlChunkRoundTrip() = runBlocking {

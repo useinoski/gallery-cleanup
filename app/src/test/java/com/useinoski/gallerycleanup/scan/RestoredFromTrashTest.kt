@@ -12,6 +12,7 @@ import com.useinoski.gallerycleanup.ui.home.observeHomePendingCounts
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,9 +93,75 @@ class RestoredFromTrashTest {
         }
     }
 
-    private fun observer(store: RoomScanResultStore) = DetectionBatchObserver(
+    @Test
+    fun fileTrashedWhileItsPageWasInFlightStaysTrashed() = runBlocking {
+        withInMemoryScanResultStoreForTest(RuntimeEnvironment.getApplication()) { store ->
+            val systemTrash = mutableSetOf<MediaKey>()
+            val asked = mutableListOf<Set<MediaKey>>()
+            val observer = observer(store, SystemTrash { keys -> asked += keys.toSet(); keys.filter { it in systemTrash }.toSet() })
+            observer.onBatch(listOf(item, other))
+            // The scanner read a page with both files. Before the page is handled,
+            // the user trashes `item` and the system dialog returns OK.
+            systemTrash += key
+            store.markTrashed(listOf(key))
+
+            observer.onBatch(listOf(item, other))
+
+            // Only the Trashed row was checked, and the system still has it.
+            assertEquals(listOf(setOf(key)), asked)
+            assertOnlyPeoplePending(store, otherKey)
+            assertEquals(setOf(key), store.trashedKeys(listOf(key, otherKey)))
+        }
+    }
+
+    @Test
+    fun systemTrashIsNotAskedWhenNoRowInThePageIsTrashed() = runBlocking {
+        withInMemoryScanResultStoreForTest(RuntimeEnvironment.getApplication()) { store ->
+            var calls = 0
+            val observer = observer(store, SystemTrash { calls++; emptySet() })
+            observer.onBatch(listOf(item))
+            observer.onBatch(listOf(item, other))
+
+            assertEquals(0, calls)
+            // Both rows can carry the same scan time, so compare as a set, not in list order.
+            assertEquals(setOf(key, otherKey), store.observePending(MediaCategory.People).first().map { it.key }.toSet())
+        }
+    }
+
+    @Test
+    fun failedSystemTrashCheckRestoresAsBefore() = runBlocking {
+        withInMemoryScanResultStoreForTest(RuntimeEnvironment.getApplication()) { store ->
+            val observer = observer(store, SystemTrash { throw IllegalStateException("provider gone") })
+            observer.onBatch(listOf(item))
+            store.markTrashed(listOf(key))
+
+            observer.onBatch(listOf(item))
+
+            assertOnlyPeoplePending(store, key)
+        }
+    }
+
+    @Test
+    fun securityExceptionFromSystemTrashCheckStopsThePage() = runBlocking {
+        withInMemoryScanResultStoreForTest(RuntimeEnvironment.getApplication()) { store ->
+            val observer = observer(store, SystemTrash { throw SecurityException("access removed") })
+            observer.onBatch(listOf(item))
+            store.markTrashed(listOf(key))
+
+            assertThrows(SecurityException::class.java) { runBlocking { observer.onBatch(listOf(item, other)) } }
+
+            assertEquals(setOf(key), store.trashedKeys(listOf(key)))
+            assertOnlyPeoplePending(store)
+        }
+    }
+
+    private fun observer(
+        store: RoomScanResultStore,
+        systemTrash: SystemTrash = SystemTrash.NONE,
+    ) = DetectionBatchObserver(
         results = RoomAnalysisRecords(store),
         parallelism = 1,
+        systemTrash = systemTrash,
     ) {
         peopleSignals().copy(
             nsfw = DetectionResult(emptyMap(), "nsfw-test", "v1"),

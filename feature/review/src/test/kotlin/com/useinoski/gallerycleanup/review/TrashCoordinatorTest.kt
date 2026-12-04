@@ -200,6 +200,25 @@ class TrashCoordinatorTest {
     }
 
     @Test
+    fun illegalArgumentRetryLeavesOutUnreadableUrisBeforeTheCheck() = runTest {
+        val h = Harness(illegalOn = setOf(0), readable = { uri -> uri != "uri-1" })
+        h.start(items(3))
+        assertEquals(listOf(listOf("uri-0", "uri-1", "uri-2"), listOf("uri-0", "uri-2")), h.existsCalls)
+        assertEquals(listOf("uri-0", "uri-2"), h.requests.last())
+        h.launchNext()
+        h.coordinator.onResult(true)
+        assertEquals(listOf(listOf(MediaKey(MediaType.Image, 0), MediaKey(MediaType.Image, 2))), h.decisions.trashed)
+        assertEquals(0, h.failed)
+    }
+
+    @Test
+    fun unreadableUrisAreKeptInTheFirstRequest() {
+        val h = Harness(readable = { false })
+        h.start(items(2))
+        assertEquals(listOf(listOf("uri-0", "uri-1")), h.requests)
+    }
+
+    @Test
     fun restoredCurrentMakesChainActiveAndIgnoresStart() {
         val h = Harness(restored = TrashProgress(current = keys(1, 2), remaining = keys(2, 3)))
         assertTrue(h.coordinator.active.value)
@@ -296,6 +315,7 @@ class TrashCoordinatorTest {
         /** Runs when create() throws IllegalArgumentException, e.g. to make a URI vanish. */
         val onIllegal: () -> Unit = {},
         awaitGrid: suspend () -> Unit = {},
+        readable: (String) -> Boolean = { true },
     ) {
         val requests = mutableListOf<List<String>>()
         val decisions = Decisions(markError)
@@ -325,6 +345,7 @@ class TrashCoordinatorTest {
                 uris.filter { uri -> uri !in gone }.toSet()
             },
             awaitGrid = awaitGrid,
+            readable = readable,
         )
 
         fun start(items: List<TrashItem>) = runBlocking { coordinator.start(items) }

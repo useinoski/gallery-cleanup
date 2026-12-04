@@ -326,6 +326,26 @@ class RoomScanResultStore internal constructor(
         }
     }
 
+    /**
+     * The keys among [keys] whose review row is Trashed. Unknown keys are left
+     * out. The scanner asks this first, so it only checks the system trash
+     * flag for rows that [restoreTrashed] could change.
+     */
+    suspend fun trashedKeys(keys: Collection<MediaKey>): Set<MediaKey> {
+        if (keys.isEmpty()) return emptySet()
+        val found = HashSet<MediaKey>()
+        keys.groupBy { key -> key.type }.forEach { (type, grouped) ->
+            grouped.map { key -> key.id }.distinct().chunked(ID_CHUNK).forEach { ids ->
+                for (row in results.decisionsFor(type, ids)) {
+                    if (row.reviewStatus == ReviewStatus.Trashed) {
+                        found += MediaKey(type = row.mediaType, id = row.mediaStoreId)
+                    }
+                }
+            }
+        }
+        return found
+    }
+
     /** Puts these items back to pending. Missing keys are ignored. */
     suspend fun markPending(keys: Collection<MediaKey>) {
         updateStatus(keys, ReviewStatus.Pending)

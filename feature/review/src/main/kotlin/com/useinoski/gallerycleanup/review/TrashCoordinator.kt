@@ -64,10 +64,12 @@ internal data class TrashProgress(val current: List<MediaKey>, val remaining: Li
  * If every selected item is gone, nothing is shown and [onAllTrashed] still
  * runs so the selection clears. If the factory throws
  * `IllegalArgumentException` (a stale URI the check missed), the request is
- * rebuilt ONCE from the URIs that still pass [existing]
- * (one more batched call). An empty retry set
- * counts as gone (batch skipped); a second failure, or any other exception,
- * calls [onFailed].
+ * rebuilt ONCE. The retry leaves out every URI that [readable] rejects (the
+ * existence check cannot judge those and counts them present, so they are the
+ * likely cause), then keeps the ones that still pass [existing] (one more
+ * batched call). Dropped items are never marked and stay in the grid. An
+ * empty retry set counts as gone (batch skipped); a second failure, or any
+ * other exception, calls [onFailed].
  *
  * Restore: pass the saved [restored] progress. A non-empty
  * [TrashProgress.current] makes the chain [active] at once, so a new [start] is
@@ -95,6 +97,7 @@ internal class TrashCoordinator<R>(
     private val maxBatch: Int = MAX_TRASH_BATCH,
     private val exists: UriExists = UriExists { uris -> uris.toSet() },
     private val awaitGrid: suspend () -> Unit = {},
+    private val readable: (String) -> Boolean = { true },
 ) {
     private var current: List<MediaKey> = restored?.current.orEmpty()
     private var remaining: List<MediaKey> = restored?.remaining.orEmpty()
@@ -162,8 +165,9 @@ internal class TrashCoordinator<R>(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IllegalArgumentException) {
-                // Stale URI: retry once with only the URIs that still exist.
-                resolved = keepExisting(resolved)
+                // Stale URI: retry once without unreadable URIs, and with
+                // only the ones that still exist.
+                resolved = keepExisting(resolved.filter { item -> readable(item.uri) })
                 if (resolved.isEmpty()) continue
                 try {
                     build(resolved)
