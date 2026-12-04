@@ -7,7 +7,9 @@ import com.useinoski.gallerycleanup.detection.MediaDetector
  *
  * A detector row stores `detectorId|modelVersion`, the same text
  * [com.useinoski.gallerycleanup.detection.DetectionScoring.reviewIdentity]
- * builds. Rule rows store [FlagPolicy.VIDEO_RULE] or [FlagPolicy.AUDIO_RULE].
+ * builds. Audio rule rows store [FlagPolicy.AUDIO_RULE]. Videos are scored
+ * by the detectors now, so the retired [FlagPolicy.VIDEO_RULE] is left out
+ * and old video rows are scored once.
  * A clean photo stores [FlagPolicy.NONE].
  *
  * [com.useinoski.gallerycleanup.data.RoomScanResultStore.keysNeedingRescan]
@@ -23,7 +25,6 @@ internal fun pipelineModelVersions(detectors: Iterable<MediaDetector>): Set<Stri
         require(detector.modelVersion.isNotBlank()) { "modelVersion is blank" }
         versions += detector.id + "|" + detector.modelVersion
     }
-    versions += FlagPolicy.VIDEO_RULE
     versions += FlagPolicy.AUDIO_RULE
     versions += FlagPolicy.NONE
     return versions

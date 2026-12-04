@@ -50,11 +50,12 @@ private object NoCategoryRule : CategoryRule {
  * rows are restored as before; the scanner's reconcile pass at the end still
  * marks a trashed file removed, because a normal query no longer returns it.
  *
- * Videos and audio are not decoded. Videos go to [ScanCategory.Video] and
- * audio goes to [ScanCategory.Audio], which are the manual-review buckets
- * already on the review row. Photos go through [classifyImage]. A photo that
- * scores as clean is still [ScanCategory.Unflagged] with [FlagPolicy.NONE],
- * written by [AnalysisRecords.upsert].
+ * Audio is not decoded and goes to [ScanCategory.Audio], the manual-review
+ * bucket on the review row. Photos and videos go through [classifyImage]:
+ * for a video it scores a few frames and merges them. A video is listed only
+ * when a frame matches ([FlagPolicy.decideVideo]), not just because it is a
+ * video. A photo or video that scores as clean is [ScanCategory.Unflagged]
+ * with [FlagPolicy.NONE], written by [AnalysisRecords.upsert].
  *
  * Audio is split into Music and OtherAudio by [categoryRule], which needs
  * IS_MUSIC and IS_RECORDING. [MediaItem] does not carry them, so the page
@@ -218,9 +219,9 @@ internal class DetectionBatchObserver(
         } else {
             AudioFacts.NONE
         }
-        val signals = if (item.type == MediaType.Image) classifyImage(item) else null
+        val signals = if (item.type == MediaType.Audio) null else classifyImage(item)
         val decision = when (item.type) {
-            MediaType.Video -> FlagDecision(ScanCategory.Video, RULE_CONFIDENCE, FlagPolicy.VIDEO_RULE)
+            MediaType.Video -> FlagPolicy.decideVideo(checkNotNull(signals), nudity)
             MediaType.Audio -> FlagDecision(ScanCategory.Audio, RULE_CONFIDENCE, FlagPolicy.AUDIO_RULE)
             MediaType.Image -> FlagPolicy.decide(checkNotNull(signals), nudity)
         }
@@ -237,7 +238,12 @@ internal class DetectionBatchObserver(
      */
     private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =
         when (type) {
-            MediaType.Video -> setOf(MediaCategory.Videos)
+            MediaType.Video -> {
+                // Faces are not used for videos, so only these two must be present.
+                val video = checkNotNull(signals)
+                if (video.nsfw == null || video.labels == null) null
+                else FlagPolicy.videoCategories(video, nudity)
+            }
             MediaType.Audio -> emptySet()
             MediaType.Image -> {
                 val image = checkNotNull(signals)

@@ -50,9 +50,10 @@ class DetectionBatchObserverTest {
         assertEquals(1_000L, person.scannedAtEpochMillis)
         assertEquals(ReviewStatus.Pending, person.reviewStatus)
 
-        val clip = pending(ScanCategory.Video).single { it.mediaStoreId == video.id }
-        assertEquals(1f, clip.confidence, 0.0001f)
-        assertEquals(FlagPolicy.VIDEO_RULE, clip.modelVersion)
+        // Faces do not flag a video, so this one is clean and not listed.
+        assertTrue(pending(ScanCategory.Video).none { it.mediaStoreId == video.id })
+        val clip = pending(ScanCategory.Unflagged).single { it.mediaStoreId == video.id }
+        assertEquals(FlagPolicy.NONE, clip.modelVersion)
     }
 
     @Test
@@ -62,7 +63,7 @@ class DetectionBatchObserverTest {
         val audio = item(nextId(), MediaType.Audio)
         var imageCalls = 0
         val observer = observer {
-            imageCalls += 1
+            if (it.type == MediaType.Image) imageCalls += 1
             peopleSignals(1f)
         }
         observer.onBatch(listOf(image, video, audio))
@@ -71,7 +72,7 @@ class DetectionBatchObserverTest {
 
         assertEquals(2, imageCalls)
         assertEquals(1, pending(ScanCategory.People).count { it.mediaStoreId == image.id })
-        assertEquals(1, pending(ScanCategory.Video).count { it.mediaStoreId == video.id })
+        assertEquals(1, pending(ScanCategory.Unflagged).count { it.mediaStoreId == video.id })
         assertEquals(1, pending(ScanCategory.Audio).count { it.mediaStoreId == audio.id })
         val person = pending(ScanCategory.People).single { it.mediaStoreId == image.id }
         assertEquals(1f, person.confidence, 0.0001f)
@@ -115,11 +116,11 @@ class DetectionBatchObserverTest {
         observer.onBatch(listOf(ok, broken, alsoOk))
 
         assertEquals(1, pending(ScanCategory.People).count { it.mediaStoreId == ok.id })
-        assertEquals(1, pending(ScanCategory.Video).count { it.mediaStoreId == alsoOk.id })
+        assertEquals(1, pending(ScanCategory.Unflagged).count { it.mediaStoreId == alsoOk.id })
         assertTrue(pending(ScanCategory.Unflagged).none { it.mediaStoreId == broken.id })
         val person = pending(ScanCategory.People).single { it.mediaStoreId == ok.id }
         val again = store.keysNeedingRescan(
-            setOf(person.modelVersion, FlagPolicy.VIDEO_RULE, FlagPolicy.NONE),
+            setOf(person.modelVersion, FlagPolicy.NONE),
         )
         assertTrue(again.contains(MediaKey(MediaType.Image, broken.id)))
         assertTrue(again.none { key -> key.id == ok.id || key.id == alsoOk.id })
@@ -130,7 +131,7 @@ class DetectionBatchObserverTest {
         assertEquals(1, pending(ScanCategory.People).count { it.mediaStoreId == broken.id })
         assertTrue(
             store.keysNeedingRescan(
-                setOf(person.modelVersion, FlagPolicy.VIDEO_RULE, FlagPolicy.NONE),
+                setOf(person.modelVersion, FlagPolicy.NONE),
             ).none { key -> key.id == broken.id },
         )
     }
@@ -150,19 +151,17 @@ class DetectionBatchObserverTest {
     }
 
     @Test
-    fun videosAndAudioDoNotRunTheImageClassifier() = runBlocking {
-        var calls = 0
+    fun videosRunTheClassifierAndAudioDoesNot() = runBlocking {
+        val calls = mutableListOf<MediaType>()
         val observer = observer {
-            calls += 1
-            peopleSignals(1f)
+            calls += it.type
+            nuditySignals(0.99f)
         }
-        observer.onBatch(
-            listOf(
-                item(nextId(), MediaType.Video),
-                item(nextId(), MediaType.Audio),
-            ),
-        )
-        assertEquals(0, calls)
+        val video = item(nextId(), MediaType.Video)
+        observer.onBatch(listOf(video, item(nextId(), MediaType.Audio)))
+        assertEquals(listOf(MediaType.Video), calls)
+        val clip = pending(ScanCategory.Video).single { it.mediaStoreId == video.id }
+        assertEquals("marqo-nsfw-384|marqo-v1", clip.modelVersion)
     }
 
     @Test
