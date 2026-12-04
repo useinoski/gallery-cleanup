@@ -517,7 +517,7 @@ class GalleryScreenTest {
         compose.onAllNodesWithText("Review People").assertCountEquals(0)
         compose.onAllNodesWithText("Music: 3").assertCountEquals(0)
         compose.onNodeWithText("Voice notes and other audio: 3").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Settings").performClick()
+        compose.onNodeWithText("Settings").performScrollTo().performClick()
         assertEquals(1, settingsOpened)
     }
 
