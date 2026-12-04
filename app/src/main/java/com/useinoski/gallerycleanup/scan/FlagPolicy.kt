@@ -7,7 +7,23 @@ import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.settings.NudityStrictness
 import kotlin.math.max
+
+/**
+ * The two NSFW cutoffs one scan uses. A score at or above [sensitive] is
+ * Sensitive. Below that and at or above [immodest] is Immodest.
+ */
+internal data class NudityThresholds(
+    val sensitive: Float,
+    val immodest: Float,
+) {
+    init {
+        require(immodest > 0f && immodest < sensitive && sensitive <= 1f) {
+            "Need 0 < immodest < sensitive <= 1, got $immodest and $sensitive."
+        }
+    }
+}
 
 /**
  * Scores from one photo, already computed. A null detector means that
@@ -45,7 +61,11 @@ internal data class FlagDecision(
  *
  * Sensitive is an NSFW probability at or above [SENSITIVE_NSFW]. Immodest is
  * the same score at or above [IMMODEST_NSFW] (the model is at least as sure
- * it is NSFW as SFW). Alcohol or Casino at or above [LABEL_THRESHOLD] is
+ * it is NSFW as SFW). Those two are the [NudityStrictness.Balanced] cutoffs.
+ * The settings screen can pick another level; [thresholds] maps each level
+ * to its pair. A scan passes one pair to [decide] and [categories] for the
+ * whole pass. The level is not part of [FlagDecision.modelVersion];
+ * [NudityRescore] is what rescans photos after the level changes. Alcohol or Casino at or above [LABEL_THRESHOLD] is
  * AlcoholGambling. Money is ignored ([MONEY_WEIGHT] is 0) so a receipt is not
  * gambling. A face count at or above 1 is People, which is the manual-review
  * route the face detector describes. Screenshot and chat-image paths and
@@ -58,20 +78,32 @@ internal object FlagPolicy {
     const val MONEY_WEIGHT = 0f
     private const val FACE_THRESHOLD = 1f
 
+    val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
+
+    /**
+     * First-pass numbers, like the Balanced pair. The accuracy check on the
+     * labeled set is where they get tuned.
+     */
+    fun thresholds(strictness: NudityStrictness): NudityThresholds = when (strictness) {
+        NudityStrictness.Relaxed -> NudityThresholds(sensitive = 0.95f, immodest = 0.70f)
+        NudityStrictness.Balanced -> BALANCED
+        NudityStrictness.Strict -> NudityThresholds(sensitive = 0.70f, immodest = 0.35f)
+    }
+
     const val VIDEO_RULE = "video-manual-review|v1"
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
     const val AUDIO_RULE = "audio-manual-review|v2"
     const val NONE = "none"
 
-    fun decide(signals: ImageSignals): FlagDecision {
+    fun decide(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision {
         val nsfw = signals.nsfw
         if (nsfw != null) {
             val score = nsfw.scores[MarqoNsfwDetector.LABEL_NSFW] ?: 0f
-            if (DetectionScoring.exceeds(score, SENSITIVE_NSFW)) {
+            if (DetectionScoring.exceeds(score, nudity.sensitive)) {
                 return FlagDecision(ScanCategory.Sensitive, score, DetectionScoring.reviewIdentity(nsfw))
             }
-            if (DetectionScoring.exceeds(score, IMMODEST_NSFW)) {
+            if (DetectionScoring.exceeds(score, nudity.immodest)) {
                 return FlagDecision(ScanCategory.Immodest, score, DetectionScoring.reviewIdentity(nsfw))
             }
         }
@@ -98,11 +130,11 @@ internal object FlagPolicy {
     }
 
     /** Collects all image matches. Each NSFW score belongs to at most one band. */
-    fun categories(signals: ImageSignals): Set<MediaCategory> = buildSet {
+    fun categories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> = buildSet {
         val nsfw = signals.nsfw?.scores?.get(MarqoNsfwDetector.LABEL_NSFW) ?: 0f
         when {
-            DetectionScoring.exceeds(nsfw, SENSITIVE_NSFW) -> add(MediaCategory.Sensitive)
-            DetectionScoring.exceeds(nsfw, IMMODEST_NSFW) -> add(MediaCategory.Immodest)
+            DetectionScoring.exceeds(nsfw, nudity.sensitive) -> add(MediaCategory.Sensitive)
+            DetectionScoring.exceeds(nsfw, nudity.immodest) -> add(MediaCategory.Immodest)
         }
 
         val labels = signals.labels

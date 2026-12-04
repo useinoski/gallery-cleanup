@@ -69,4 +69,21 @@
     <string name="category_people">People</string>
     <string name="category_music">Music</string>
     <string name="category_other_audio">Voice notes and other audio</string>
+    <string name="flagged_all_hidden">Every list is turned off in Settings.</string>
+
+    <string name="settings_open">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_lists_title">Lists to show</string>
+    <string name="settings_lists_help">Turn off a list you do not want to review. It disappears from the home screen.</string>
+    <string name="settings_nudity_title">Nudity filter</string>
+    <string name="settings_nudity_help">How readily photos go into the Nudity and Suggestive lists.</string>
+    <string name="settings_nudity_pending">Your lists still use the previous setting. Tap Scan for changes on the home screen to check your photos again. That scan takes longer than usual.</string>
+    <string name="settings_footer">Turned-off lists are still checked on this phone, so turning one back on shows it right away. Nothing is uploaded.</string>
+    <string name="strictness_relaxed">Relaxed</string>
+    <string name="strictness_relaxed_help">Flags only clear cases. Some photos may be missed.</string>
+    <string name="strictness_balanced">Balanced</string>
+    <string name="strictness_balanced_help">The default.</string>
+    <string name="strictness_strict">Strict</string>
+    <string name="strictness_strict_help">Flags more photos. Expect more that are fine.</string>
 </resources>

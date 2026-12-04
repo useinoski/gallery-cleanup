@@ -18,6 +18,8 @@ import com.useinoski.gallerycleanup.model.ScanPhase
 import com.useinoski.gallerycleanup.model.ScanProgress
 import com.useinoski.gallerycleanup.model.TypeProgress
 import com.useinoski.gallerycleanup.scan.ScanControls
+import com.useinoski.gallerycleanup.settings.MemoryReviewSettings
+import com.useinoski.gallerycleanup.settings.NudityStrictness
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -207,6 +209,58 @@ class HomeViewModelTest {
         assertEquals(3, viewModel.state.value.flaggedCounts[MediaCategory.Music])
         assertEquals(2, viewModel.state.value.flaggedCounts[MediaCategory.OtherAudio])
         assertEquals(10, viewModel.state.value.flaggedCounts.flagged)
+    }
+
+    @Test
+    fun hidingAListRemovesItsTileAndKeepsTheSetting() {
+        val settings = MemoryReviewSettings(hidden = setOf(MediaCategory.Experimental))
+        val viewModel = HomeViewModel(
+            FakeMediaRepository(),
+            MemoryOnboarding(complete = true),
+            MemoryAudio(false),
+            FakeScans(),
+            settings = settings,
+        )
+        assertFalse(MediaCategory.Experimental in viewModel.state.value.visibleTiles)
+
+        viewModel.setCategoryShown(MediaCategory.People, shown = false)
+        viewModel.setCategoryShown(MediaCategory.Experimental, shown = true)
+
+        assertEquals(setOf(MediaCategory.People), settings.hiddenCategories())
+        assertEquals(setOf(MediaCategory.People), viewModel.state.value.hiddenCategories)
+        assertEquals(homeTiles - MediaCategory.People, viewModel.state.value.visibleTiles)
+    }
+
+    @Test
+    fun aNewStrictnessIsPendingUntilAScanRecordsIt() {
+        val settings = MemoryReviewSettings()
+        val scans = FakeScans()
+        val viewModel = HomeViewModel(
+            FakeMediaRepository(),
+            MemoryOnboarding(complete = true),
+            MemoryAudio(false),
+            scans,
+            settings = settings,
+        )
+        assertFalse(viewModel.state.value.nudityRescorePending)
+
+        viewModel.setNudityStrictness(NudityStrictness.Strict)
+        assertEquals(NudityStrictness.Strict, viewModel.state.value.nudityStrictness)
+        assertEquals(NudityStrictness.Strict, settings.nudityStrictness())
+        assertTrue(viewModel.state.value.nudityRescorePending)
+
+        // The run is saved Completed before the worker records the level,
+        // so that emission alone still shows it pending.
+        scans.setWorkActive(true)
+        scans.publish(ScanProgress.from(com.useinoski.gallerycleanup.model.ScanRun.IDLE.copy(phase = ScanPhase.Completed)))
+        assertTrue(viewModel.state.value.nudityRescorePending)
+        // The work ending comes after the record.
+        settings.markNudityStrictnessScored(NudityStrictness.Strict)
+        scans.setWorkActive(false)
+        assertFalse(viewModel.state.value.nudityRescorePending)
+
+        viewModel.setNudityStrictness(NudityStrictness.Balanced)
+        assertTrue(viewModel.state.value.nudityRescorePending)
     }
 
     private fun fullAccess() = LibraryAccess(

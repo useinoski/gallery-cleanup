@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.ui
 
 import android.content.Context
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,11 +42,11 @@ import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
 import com.useinoski.gallerycleanup.review.ReviewRoute
 import com.useinoski.gallerycleanup.ui.home.HomeScreen
 import com.useinoski.gallerycleanup.ui.home.HomeViewModel
-import com.useinoski.gallerycleanup.ui.home.homeTiles
 import com.useinoski.gallerycleanup.ui.navigation.GalleryDestination
 import com.useinoski.gallerycleanup.ui.navigation.galleryDestination
 import com.useinoski.gallerycleanup.ui.onboarding.OnboardingScreen
 import com.useinoski.gallerycleanup.ui.permission.PermissionGate
+import com.useinoski.gallerycleanup.ui.settings.ReviewSettingsScreen
 
 /**
  * Switches onboarding, the permission explanation, and the counts.
@@ -68,8 +69,12 @@ fun GalleryApp(
     val state by viewModel.state.collectAsStateWithLifecycle()
     // The one route into ReviewRoute. Null is home. The MediaCategory id is
     // saved so a rotation stays on the category the user opened. Only Home
-    // tiles can be opened; any other saved id falls back to Home.
+    // tiles the user has not turned off can be opened; any other saved id
+    // falls back to Home.
     var reviewCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    // The review settings screen, opened from Home. Saved for rotation like
+    // the review route. It is not its own activity, so back is handled here.
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -115,10 +120,22 @@ fun GalleryApp(
                 is GalleryDestination.Home -> {
                     val access = destination.access
                     val sdk = Build.VERSION.SDK_INT
+                    // A list turned off in settings cannot be opened, even
+                    // from a saved id.
                     val openReview = reviewCategoryId
                         ?.let { id -> MediaCategory.fromId(id) }
-                        ?.takeIf { category -> category in homeTiles }
-                    if (openReview != null) {
+                        ?.takeIf { category -> category in state.visibleTiles }
+                    if (settingsOpen) {
+                        BackHandler { settingsOpen = false }
+                        ReviewSettingsScreen(
+                            hiddenCategories = state.hiddenCategories,
+                            nudityStrictness = state.nudityStrictness,
+                            rescorePending = state.nudityRescorePending,
+                            onCategoryShown = viewModel::setCategoryShown,
+                            onNudityStrictness = viewModel::setNudityStrictness,
+                            onBack = { settingsOpen = false },
+                        )
+                    } else if (openReview != null) {
                         ReviewRoute(
                             category = openReview,
                             onBack = { reviewCategoryId = null },
@@ -171,6 +188,8 @@ fun GalleryApp(
                             onCancelScan = { viewModel.cancelScan() },
                             flaggedCounts = state.flaggedCounts,
                             onOpenReview = { category -> reviewCategoryId = category.id },
+                            hiddenCategories = state.hiddenCategories,
+                            onOpenReviewSettings = { settingsOpen = true },
                         )
                     }
                 }
