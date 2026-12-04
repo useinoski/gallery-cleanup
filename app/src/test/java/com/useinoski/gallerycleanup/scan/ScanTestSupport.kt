@@ -32,7 +32,6 @@ import com.useinoski.gallerycleanup.model.ScanStore
 
 internal val TEST_MODEL_VERSIONS: Set<String> = setOf(
     FlagPolicy.NONE,
-    FlagPolicy.VIDEO_RULE,
     FlagPolicy.AUDIO_RULE,
     "mlkit-face-count|face-v2",
     "marqo-nsfw-384|marqo-v1",

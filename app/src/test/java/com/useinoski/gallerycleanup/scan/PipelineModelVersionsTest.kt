@@ -21,7 +21,8 @@ class PipelineModelVersionsTest {
         assertTrue(versions.contains("mlkit-face-count|face-v2"))
         assertTrue(versions.contains("marqo-nsfw-384|marqo-v1"))
         assertTrue(versions.contains("mlkit-image-labels-v1|labels-v1"))
-        assertTrue(versions.contains(FlagPolicy.VIDEO_RULE))
+        // Videos are scored by the detectors now; old rule rows get rescored.
+        assertFalse(versions.contains(FlagPolicy.VIDEO_RULE))
         assertTrue(versions.contains(FlagPolicy.AUDIO_RULE))
         assertFalse(versions.contains("screenshot-path|v1"))
         assertTrue(versions.contains(FlagPolicy.NONE))
