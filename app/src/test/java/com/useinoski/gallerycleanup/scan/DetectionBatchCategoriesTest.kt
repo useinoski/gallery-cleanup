@@ -276,6 +276,28 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
+    fun withVideoScanningOffAVideoIsNotDecodedAndKeepsItsLists() = runTest {
+        val video = recentItem(1, MediaType.Video)
+        val photo = recentItem(2)
+        val key = MediaKey(video.type, video.id)
+        analysis.categoriesByKey[key] = setOf(MediaCategory.Sensitive, MediaCategory.Videos)
+        val decoded = mutableListOf<MediaType>()
+
+        observer(scanVideos = false) { item ->
+            decoded += item.type
+            signals(nsfw = 0.90f)
+        }.onBatch(listOf(video, photo))
+
+        assertEquals(listOf(MediaType.Image), decoded)
+        val row = analysis.upserted.single { it.key == key }
+        assertEquals(ScanCategory.Unflagged, row.category)
+        assertEquals(FlagPolicy.VIDEO_SKIPPED, row.modelVersion)
+        assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Videos), analysis.categoriesByKey[key])
+        // Never current, so the next scan with videos on scores it.
+        assertEquals(listOf(key), analysis.keysNeedingRescan(TEST_MODEL_VERSIONS))
+    }
+
+    @Test
     fun aVideoWithAFailedDetectorKeepsItsCategories() = runTest {
         val video = recentItem(1, MediaType.Video)
         val key = MediaKey(video.type, video.id)
@@ -391,8 +413,10 @@ class DetectionBatchCategoriesTest {
         records: AnalysisRecords = analysis,
         audioFacts: AudioFactsSource = AudioFactsSource.NONE,
         nudity: NudityThresholds = FlagPolicy.BALANCED,
+        scanVideos: Boolean = true,
         classify: suspend (MediaItem) -> ImageSignals,
     ) = DetectionBatchObserver(
+        scanVideos = scanVideos,
         results = records,
         parallelism = 1,
         categoryRule = standardCategoryRules(clock),

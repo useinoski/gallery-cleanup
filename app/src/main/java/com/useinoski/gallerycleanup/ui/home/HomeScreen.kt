@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -16,12 +17,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -66,6 +69,8 @@ fun HomeScreen(
     onOpenReview: (MediaCategory) -> Unit = {},
     hiddenCategories: Set<MediaCategory> = emptySet(),
     onOpenReviewSettings: () -> Unit = {},
+    videoScanningEnabled: Boolean = true,
+    onVideoScanningChange: (Boolean) -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -124,6 +129,8 @@ fun HomeScreen(
             onStartScan = onStartScan,
             onCancelScan = onCancelScan,
             onOpenReview = onOpenReview,
+            videoScanningEnabled = videoScanningEnabled,
+            onVideoScanningChange = onVideoScanningChange,
         )
         Spacer(Modifier.height(16.dp))
         CountCards(
@@ -166,6 +173,8 @@ private fun ScanCard(
     onStartScan: () -> Unit,
     onCancelScan: () -> Unit,
     onOpenReview: (MediaCategory) -> Unit,
+    videoScanningEnabled: Boolean,
+    onVideoScanningChange: (Boolean) -> Unit,
 ) {
     val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
     val running = scanAppearsRunning(scan.phase, workActive)
@@ -217,6 +226,10 @@ private fun ScanCard(
                     Text(stringResource(R.string.scan_cancel))
                 }
             } else {
+                if (access.videos.canRead) {
+                    VideoScanSwitch(videoScanningEnabled, onVideoScanningChange)
+                    Spacer(Modifier.height(8.dp))
+                }
                 Button(onClick = onStartScan, enabled = canScan, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         stringResource(
@@ -234,6 +247,36 @@ private fun ScanCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * Chosen before a scan starts; hidden while one runs, because the running
+ * scan already read it. Off is faster: videos are listed but not decoded.
+ */
+@Composable
+private fun VideoScanSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.scan_videos_title),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(
+                    if (enabled) R.string.scan_videos_on_help else R.string.scan_videos_off_help,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }
 

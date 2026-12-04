@@ -58,6 +58,9 @@
     <string name="scan_cancelled">Scan cancelled. Start again to continue from the last saved batch.</string>
     <string name="scan_revoked">Media access was removed — grant access to continue scanning.</string>
     <string name="scan_failed">The scan stopped before it finished. Start again to continue from the last saved batch.</string>
+    <string name="scan_videos_title">Scan videos</string>
+    <string name="scan_videos_on_help">Checks a few frames of every video. Slower.</string>
+    <string name="scan_videos_off_help">Videos are skipped this time. Ones already listed stay listed.</string>
     <string name="scan_need_access">Allow photos or videos before scanning.</string>
 
     <string name="flagged_title">Flagged</string>
