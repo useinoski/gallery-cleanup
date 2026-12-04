@@ -111,7 +111,7 @@ class GalleryScreenTest {
         }
         compose.onNodeWithText("Open Settings").assertIsDisplayed()
         compose.onAllNodesWithText("Allow photos and videos").assertCountEquals(0)
-        compose.onNodeWithText("Photo and video access is blocked. Gallery Cleanup cannot count anything until you allow it in Settings. Nothing is uploaded either way.")
+        compose.onNodeWithText("Photo and video access is blocked. Tahir cannot count anything until you allow it in Settings. Nothing is uploaded either way.")
             .assertIsDisplayed()
     }
 

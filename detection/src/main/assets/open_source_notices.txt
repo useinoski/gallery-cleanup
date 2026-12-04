@@ -1,7 +1,7 @@
-Gallery Cleanup — third-party notices
+Tahir — third-party notices
 ======================================
 
-Everything in this list runs on the phone. Gallery Cleanup does not upload photos,
+Everything in this list runs on the phone. Tahir does not upload photos,
 and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
 
 1. Marqo nsfw-image-detection-384

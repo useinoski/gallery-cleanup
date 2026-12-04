@@ -14,7 +14,7 @@ package com.useinoski.gallerycleanup.model
  * [path] is a relative path such as `DCIM/Camera/IMG_001.jpg`, built from
  * RELATIVE_PATH and DISPLAY_NAME. It is not an absolute filesystem path.
  * Scoped storage does not give those out, and reading them is the reason
- * people request all-files access, which Gallery Cleanup will not do.
+ * people request all-files access, which Tahir will not do.
  */
 data class MediaItem(
     val id: Long,

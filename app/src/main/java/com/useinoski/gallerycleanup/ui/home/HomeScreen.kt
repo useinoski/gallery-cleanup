@@ -66,7 +66,6 @@ fun HomeScreen(
     onOpenReview: (MediaCategory) -> Unit = {},
     hiddenCategories: Set<MediaCategory> = emptySet(),
     onOpenReviewSettings: () -> Unit = {},
-    onOpenLockedFolder: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier
@@ -80,9 +79,6 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onOpenLockedFolder) {
-                Text(stringResource(R.string.locked_folder_open))
-            }
             // onOpenSettings is the system app-info page for permissions.
             // This one is the app's own review settings screen.
             TextButton(onClick = onOpenReviewSettings) {
