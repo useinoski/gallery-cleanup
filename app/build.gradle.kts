@@ -7,7 +7,7 @@ plugins {
 // Upload key for Google Play. keystore.properties and the .jks file stay on
 // your computer: both are in .gitignore. See docs/play-release.md.
 val keystoreFile = rootProject.file("keystore.properties")
-val keystore = java.util.Properties().apply {
+val keystore = Properties().apply {
     if (keystoreFile.isFile) keystoreFile.inputStream().use { load(it) }
 }
 val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
