@@ -37,7 +37,14 @@ object ThirdPartyNotices {
             name = "LiteRT",
             license = "Apache License 2.0",
             url = "https://ai.google.dev/edge/litert",
-            summary = "On-device runtime that executes the Marqo model. Bundled in the app.",
+            summary = "On-device runtime that executes the Marqo and EfficientNet-Lite2 models. Bundled in the app.",
+        ),
+        Component(
+            name = "MediaPipe EfficientNet-Lite2 image classifier",
+            license = "Apache License 2.0",
+            url = "https://huggingface.co/litert-community/MediaPipe-ImageClassifier-EfficientNet-Lite2",
+            summary = "On-device int8 image model used as a feature extractor for the alcohol and " +
+                "gambling check. Its output was pointed at the pooled features; the weights are unchanged.",
         ),
     )
 

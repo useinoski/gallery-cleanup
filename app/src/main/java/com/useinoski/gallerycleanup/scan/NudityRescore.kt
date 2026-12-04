@@ -6,7 +6,10 @@ import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
 
 /**
- * Rescores photos once after the nudity strictness changes.
+ * Rescores photos once after the nudity strictness changes, or after
+ * [FlagPolicy.PHOTO_RULES_VERSION] goes up (a new detector or rule, such as
+ * the alcohol/gambling model, that clean and People rows would otherwise
+ * never see).
  *
  * Only the winning score is stored on a row, so a photo filed under People
  * or left clean has no NSFW score to compare with a new cutoff. The photo
@@ -32,7 +35,9 @@ internal class NudityRescore(private val settings: ReviewSettingsStore) {
 
     val thresholds: NudityThresholds = FlagPolicy.thresholds(strictness)
 
-    private val needed: Boolean = strictness != settings.scoredNudityStrictness()
+    private val rulesChanged: Boolean = settings.scoredPhotoRulesVersion() != FlagPolicy.PHOTO_RULES_VERSION
+
+    private val needed: Boolean = strictness != settings.scoredNudityStrictness() || rulesChanged
 
     fun rescanVersions(current: Set<String>): Set<String> =
         if (needed) setOf(FlagPolicy.AUDIO_RULE) else current
@@ -40,6 +45,7 @@ internal class NudityRescore(private val settings: ReviewSettingsStore) {
     suspend fun afterRescan(runs: ScanStore) {
         if (needed && runs.readRun().phase == ScanPhase.Completed) {
             settings.markNudityStrictnessScored(strictness)
+            if (rulesChanged) settings.markPhotoRulesScored(FlagPolicy.PHOTO_RULES_VERSION)
         }
     }
 }

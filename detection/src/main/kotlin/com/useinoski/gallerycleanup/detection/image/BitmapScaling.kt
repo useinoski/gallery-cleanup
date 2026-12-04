@@ -68,6 +68,27 @@ internal fun capLongSide(src: Bitmap, maxLongSide: Int): OwnedBitmap {
     }
 }
 
+/**
+ * Scales the whole bitmap to [size] x [size] without cropping, so the aspect
+ * ratio is not kept. The alcohol and gambling heads were trained this way.
+ * Large photos are halved first, like [capLongSide], so a big downscale does
+ * not alias.
+ */
+@SuppressLint("UseKtx")
+internal fun scaleSquash(src: Bitmap, size: Int): OwnedBitmap {
+    require(size > 0)
+    requireUsableBitmap(src)
+    val software = copyToArgb8888IfNeeded(src)
+    if (software.bitmap.width == size && software.bitmap.height == size) {
+        return software
+    }
+    return try {
+        OwnedBitmap(downsample(software.bitmap, size, size), recycleOnClose = true)
+    } finally {
+        software.close()
+    }
+}
+
 private fun copyToArgb8888IfNeeded(src: Bitmap): OwnedBitmap {
     if (src.config == Bitmap.Config.ARGB_8888) {
         return OwnedBitmap(src, recycleOnClose = false)

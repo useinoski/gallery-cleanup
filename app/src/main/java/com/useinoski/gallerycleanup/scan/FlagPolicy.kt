@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.scan
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.DetectionScoring
+import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
@@ -33,6 +34,7 @@ internal data class ImageSignals(
     val nsfw: DetectionResult? = null,
     val faces: DetectionResult? = null,
     val labels: DetectionResult? = null,
+    val alcoholGambling: DetectionResult? = null,
 )
 
 /**
@@ -66,8 +68,13 @@ internal data class FlagDecision(
  * The settings screen can pick another level; [thresholds] maps each level
  * to its pair. A scan passes one pair to [decide] and [categories] for the
  * whole pass. The level is not part of [FlagDecision.modelVersion];
- * [NudityRescore] is what rescans photos after the level changes. Alcohol or Casino at or above [LABEL_THRESHOLD] is
- * AlcoholGambling. Money is ignored ([MONEY_WEIGHT] is 0) so a receipt is not
+ * [NudityRescore] is what rescans photos after the level changes.
+ *
+ * AlcoholGambling has two sources. The alcohol/gambling model
+ * ([AlcoholGamblingDetector]) matches at [MODEL_ALCOHOL_THRESHOLD] or
+ * [MODEL_GAMBLING_THRESHOLD]. The ML Kit labeler still matches when Alcohol,
+ * Wine, Bar, Nightclub, or Casino is at or above [LABEL_THRESHOLD]. Either one
+ * is enough; the model wins the stored row when both match. Money is ignored ([MONEY_WEIGHT] is 0) so a receipt is not
  * gambling. A face count at or above 1 is People, which is the manual-review
  * route the face detector describes. Screenshot and chat-image paths and
  * meme scores have no effect on the review decision.
@@ -77,6 +84,24 @@ internal object FlagPolicy {
     const val IMMODEST_NSFW = 0.50f
     const val LABEL_THRESHOLD = 0.70f
     const val MONEY_WEIGHT = 0f
+
+    /**
+     * Cutoffs for [AlcoholGamblingDetector], from 5-fold cross-validation on
+     * ~16,600 Open Images photos (tools/alcohol-gambling). Alcohol at 0.80
+     * caught 89% of 2,600 drink photos and fired on 0.7% of 8,400 unrelated
+     * photos. Gambling at 0.95 caught 37% of 268 card, casino, and slot
+     * machine photos and fired on 0.4% of unrelated ones.
+     */
+    const val MODEL_ALCOHOL_THRESHOLD = 0.80f
+    const val MODEL_GAMBLING_THRESHOLD = 0.95f
+
+    /**
+     * Bump when a change here or a new detector should reach photos that are
+     * already stored (clean or People rows keep a version that does not
+     * change). [NudityRescore] rescans every pending photo once after a bump.
+     * v2: the alcohol/gambling model.
+     */
+    const val PHOTO_RULES_VERSION = 2
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -114,17 +139,9 @@ internal object FlagPolicy {
                 return FlagDecision(ScanCategory.Immodest, score, DetectionScoring.reviewIdentity(nsfw))
             }
         }
-        val labels = signals.labels
-        if (labels != null) {
-            val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
-            val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
-            if (matchesAlcoholOrGambling(alcohol, gambling)) {
-                return FlagDecision(
-                    ScanCategory.AlcoholGambling,
-                    max(alcohol, gambling),
-                    DetectionScoring.reviewIdentity(labels),
-                )
-            }
+        val vice = alcoholOrGambling(signals)
+        if (vice != null) {
+            return FlagDecision(ScanCategory.AlcoholGambling, vice.second, DetectionScoring.reviewIdentity(vice.first))
         }
         val faces = signals.faces
         if (faces != null) {
@@ -144,12 +161,7 @@ internal object FlagPolicy {
             DetectionScoring.exceeds(nsfw, nudity.immodest) -> add(MediaCategory.Immodest)
         }
 
-        val labels = signals.labels
-        if (labels != null) {
-            val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
-            val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
-            if (matchesAlcoholOrGambling(alcohol, gambling)) add(MediaCategory.Experimental)
-        }
+        if (alcoholOrGambling(signals) != null) add(MediaCategory.Experimental)
 
         val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
         if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
@@ -180,7 +192,32 @@ internal object FlagPolicy {
         return if (matched.isEmpty()) matched else matched + MediaCategory.Videos
     }
 
-    private fun matchesAlcoholOrGambling(alcohol: Float, gambling: Float): Boolean =
-        DetectionScoring.exceeds(alcohol, LABEL_THRESHOLD) ||
-            DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)
+    /**
+     * The detector result that matched AlcoholGambling and its score, or null.
+     * The model is checked first, then the ML Kit labels.
+     */
+    private fun alcoholOrGambling(signals: ImageSignals): Pair<DetectionResult, Float>? {
+        val model = signals.alcoholGambling
+        if (model != null) {
+            val alcohol = model.scores[AlcoholGamblingDetector.ALCOHOL] ?: 0f
+            val gambling = model.scores[AlcoholGamblingDetector.GAMBLING] ?: 0f
+            val alcoholHit = DetectionScoring.exceeds(alcohol, MODEL_ALCOHOL_THRESHOLD)
+            val gamblingHit = DetectionScoring.exceeds(gambling, MODEL_GAMBLING_THRESHOLD)
+            if (alcoholHit || gamblingHit) {
+                val score = when {
+                    alcoholHit && gamblingHit -> max(alcohol, gambling)
+                    alcoholHit -> alcohol
+                    else -> gambling
+                }
+                return model to score
+            }
+        }
+        val labels = signals.labels ?: return null
+        val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
+        val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
+        if (DetectionScoring.exceeds(alcohol, LABEL_THRESHOLD) || DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)) {
+            return labels to max(alcohol, gambling)
+        }
+        return null
+    }
 }
