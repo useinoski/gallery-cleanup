@@ -440,6 +440,7 @@ class ReviewCategoryTest {
             MediaCategory.Videos to R.string.review_category_videos,
             MediaCategory.People to R.string.review_category_people,
             MediaCategory.Experimental to R.string.review_category_experimental,
+            MediaCategory.Anime to R.string.review_category_anime,
         )
         assertEquals(MediaCategory.entries.toSet(), titles.keys)
         MediaCategory.entries.forEach { category ->

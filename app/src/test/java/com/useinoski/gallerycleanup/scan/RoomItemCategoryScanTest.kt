@@ -131,5 +131,6 @@ class RoomItemCategoryScanTest {
             modelVersion = "marqo-v1",
         ),
         labels = DetectionResult(emptyMap(), "mlkit-image-labels-v1", "labels-v1"),
+        anime = animeResult(0.01f),
     )
 }

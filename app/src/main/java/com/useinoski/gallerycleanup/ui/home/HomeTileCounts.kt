@@ -13,6 +13,7 @@ internal val homeTiles: List<MediaCategory> = listOf(
     MediaCategory.Sensitive,
     MediaCategory.Immodest,
     MediaCategory.Experimental,
+    MediaCategory.Anime,
     MediaCategory.People,
     MediaCategory.Videos,
     MediaCategory.Music,

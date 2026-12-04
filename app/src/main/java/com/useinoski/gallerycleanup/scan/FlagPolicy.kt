@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.scan
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.DetectionScoring
+import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
@@ -33,6 +34,7 @@ internal data class ImageSignals(
     val nsfw: DetectionResult? = null,
     val faces: DetectionResult? = null,
     val labels: DetectionResult? = null,
+    val anime: DetectionResult? = null,
 )
 
 /**
@@ -70,12 +72,26 @@ internal data class FlagDecision(
  * gambling. A face count at or above 1 is People, which is the manual-review
  * route the face detector describes. Screenshot and chat-image paths and
  * meme scores have no effect on the review decision.
+ *
+ * Anime is a list of its own ([MediaCategory.Anime]) from [categories] only.
+ * It has no [ScanCategory], so [decide] ignores it: a drawing that matched
+ * nothing else is stored as Unflagged and still listed under Anime through
+ * its `item_category` row. The cutoff is [ANIME_THRESHOLD].
  */
 internal object FlagPolicy {
     const val SENSITIVE_NSFW = 0.85f
     const val IMMODEST_NSFW = 0.50f
     const val LABEL_THRESHOLD = 0.70f
     const val MONEY_WEIGHT = 0f
+
+    /**
+     * Anime probability at or above this lists the photo under Anime.
+     * Higher than an even split on purpose: the model is sure of most
+     * pictures (scores near 0 or 1), and a borderline score is more often a
+     * filtered selfie or a game screenshot than a drawing. Tune it from
+     * real phones, like the nudity cutoffs.
+     */
+    const val ANIME_THRESHOLD = 0.80f
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -147,6 +163,9 @@ internal object FlagPolicy {
 
         val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
         if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
+
+        val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f
+        if (DetectionScoring.exceeds(anime, ANIME_THRESHOLD)) add(MediaCategory.Anime)
     }
 
     private fun matchesAlcoholOrGambling(alcohol: Float, gambling: Float): Boolean =

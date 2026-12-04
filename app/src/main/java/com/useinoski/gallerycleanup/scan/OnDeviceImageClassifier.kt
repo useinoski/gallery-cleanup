@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import com.useinoski.gallerycleanup.detection.DetectionResult
+import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
@@ -13,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Runs the three on-device detectors on one upright, downscaled bitmap.
+ * Runs the four on-device detectors (NSFW, faces, labels, anime) on one upright, downscaled bitmap.
  *
  * The detectors are created once for the scan and reused across its batches.
  * Loading the LiteRT model on every batch would dominate the scan. Each
@@ -46,6 +47,7 @@ internal class OnDeviceImageClassifier(
         appContext,
         maxLongSidePx = maxLongSidePx,
     )
+    private val anime = AnimeStyleDetector(appContext)
 
     suspend fun classify(item: MediaItem): ImageSignals {
         // ImageDecoder blocks. IO keeps that off the worker's compute dispatcher.
@@ -56,6 +58,7 @@ internal class OnDeviceImageClassifier(
                 nsfw = runDetector("nsfw", item, bitmap) { nsfw.classify(bitmap) },
                 faces = runDetector("faces", item, bitmap) { faces.classify(bitmap) },
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },
+                anime = runDetector("anime", item, bitmap) { anime.classify(bitmap) },
             )
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
@@ -63,7 +66,7 @@ internal class OnDeviceImageClassifier(
     }
 
     /** Versions this classifier writes, plus the rule names and [FlagPolicy.NONE]. */
-    fun currentModelVersions(): Set<String> = pipelineModelVersions(listOf(nsfw, faces, labels))
+    fun currentModelVersions(): Set<String> = pipelineModelVersions(listOf(nsfw, faces, labels, anime))
 
     override fun close() {
         // One close() throwing must not skip the others. The Marqo thread
@@ -74,7 +77,11 @@ internal class OnDeviceImageClassifier(
             try {
                 faces.close()
             } finally {
-                labels.close()
+                try {
+                    labels.close()
+                } finally {
+                    anime.close()
+                }
             }
         }
     }

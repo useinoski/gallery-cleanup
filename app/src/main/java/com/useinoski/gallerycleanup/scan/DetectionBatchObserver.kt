@@ -241,7 +241,7 @@ internal class DetectionBatchObserver(
             MediaType.Audio -> emptySet()
             MediaType.Image -> {
                 val image = checkNotNull(signals)
-                if (image.nsfw == null || image.faces == null || image.labels == null) null
+                if (image.nsfw == null || image.faces == null || image.labels == null || image.anime == null) null
                 else FlagPolicy.categories(image, nudity)
             }
         }

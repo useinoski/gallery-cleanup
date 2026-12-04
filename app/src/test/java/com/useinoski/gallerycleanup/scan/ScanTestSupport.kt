@@ -8,6 +8,7 @@ import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.MediaDetector
+import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.media.IdPage
 import com.useinoski.gallerycleanup.media.IdPageRequest
@@ -58,6 +59,15 @@ internal fun peopleSignals(count: Float = 2f) = ImageSignals(
         detectorId = "mlkit-face-count",
         modelVersion = "face-v2",
     ),
+)
+
+internal fun animeResult(score: Float) = DetectionResult(
+    scores = mapOf(
+        AnimeStyleDetector.LABEL_ANIME to score,
+        AnimeStyleDetector.LABEL_REAL to (1f - score),
+    ),
+    detectorId = "anime-real-cls",
+    modelVersion = "anime-v1",
 )
 
 internal class FakeAnalysisRecords : AnalysisRecords {

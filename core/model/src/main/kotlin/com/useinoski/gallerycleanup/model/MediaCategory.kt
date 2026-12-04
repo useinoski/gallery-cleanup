@@ -35,6 +35,9 @@ package com.useinoski.gallerycleanup.model
  *   column, so the database alone cannot split it. The scanner reads the
  *   flag from MediaStore and writes one of the two to `item_category`.
  * - `AlcoholGambling` → [Experimental]
+ * - Anime has no stored bucket of its own. It lives only in
+ *   `item_category`; the scan row keeps whatever else matched, or
+ *   `Unflagged`.
  * - `Unflagged` → no category here. An empty match set is not a value of
  *   this type.
  *
@@ -157,6 +160,18 @@ enum class MediaCategory(
         id = "experimental",
         sensitive = false,
         experimental = true,
+    ),
+
+    /**
+     * Anime, cartoon, or other drawn-style pictures, from the on-device
+     * anime-or-real classifier. Manual review. Thumbnails are not blurred.
+     * Not experimental: the model was trained for this one question. It
+     * reads drawing style, so a 3D render or a drawn ad can land here too.
+     */
+    Anime(
+        id = "anime",
+        sensitive = false,
+        experimental = false,
     );
 
     companion object {

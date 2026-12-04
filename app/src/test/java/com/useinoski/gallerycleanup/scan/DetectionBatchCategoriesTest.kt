@@ -167,6 +167,30 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
+    fun anAnimePictureIsListedUnderAnimeAndItsRowStaysUnflagged() = runTest {
+        val item = recentItem(1)
+        val key = MediaKey(item.type, item.id)
+
+        observer { signals(anime = 0.97f) }.onBatch(listOf(item))
+
+        assertEquals(setOf(MediaCategory.Anime), analysis.categoriesByKey[key])
+        assertEquals(ScanCategory.Unflagged, analysis.upserted.single().category)
+    }
+
+    @Test
+    fun aMissingAnimeScorePreservesCategories() = runTest {
+        val item = recentItem(1)
+        val key = MediaKey(item.type, item.id)
+        val previous = setOf(MediaCategory.Anime)
+        analysis.categoriesByKey[key] = previous
+
+        observer { signals().copy(anime = null) }.onBatch(listOf(item))
+
+        assertEquals(previous, analysis.categoriesByKey[key])
+        assertTrue(analysis.categoryReplacements.isEmpty())
+    }
+
+    @Test
     fun aMissingDetectorPreservesCategoriesAndStillWritesTheReviewRow() = runTest {
         val item = recentItem(1)
         val key = MediaKey(item.type, item.id)
@@ -357,8 +381,14 @@ class DetectionBatchCategoriesTest {
     private fun recentAudio(id: Long, folder: String, name: String, mime: String): MediaItem =
         recentItem(id, MediaType.Audio).copy(path = folder + name, mimeType = mime)
 
-    private fun signals(nsfw: Float = 0.20f, faces: Float = 0f, meme: Float = 0f): ImageSignals =
+    private fun signals(
+        nsfw: Float = 0.20f,
+        faces: Float = 0f,
+        meme: Float = 0f,
+        anime: Float = 0.01f,
+    ): ImageSignals =
         peopleSignals(faces).copy(
+            anime = animeResult(anime),
             nsfw = DetectionResult(
                 scores = mapOf(MarqoNsfwDetector.LABEL_NSFW to nsfw),
                 detectorId = "marqo-nsfw-384",

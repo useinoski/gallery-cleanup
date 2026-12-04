@@ -112,6 +112,25 @@ class FlagPolicyTest {
     }
 
     @Test
+    fun animeIsItsOwnListAndDoesNotChangeTheReviewRow() {
+        val drawing = ImageSignals(anime = anime(FlagPolicy.ANIME_THRESHOLD), faces = faces(1f))
+        assertEquals(setOf(MediaCategory.Anime, MediaCategory.People), FlagPolicy.categories(drawing))
+        // Anime has no stored bucket, so the face still decides the row.
+        assertEquals(ScanCategory.People, FlagPolicy.decide(drawing).category)
+
+        val alone = ImageSignals(anime = anime(0.99f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(alone))
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(alone).category)
+
+        val photo = ImageSignals(anime = anime(Math.nextDown(FlagPolicy.ANIME_THRESHOLD)))
+        assertTrue(FlagPolicy.categories(photo).isEmpty())
+
+        val nudeDrawing = ImageSignals(nsfw = nsfw(0.95f), anime = anime(0.95f))
+        assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Anime), FlagPolicy.categories(nudeDrawing))
+        assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(nudeDrawing).category)
+    }
+
+    @Test
     fun balancedIsTheOriginalCutoffPair() {
         assertEquals(FlagPolicy.BALANCED, FlagPolicy.thresholds(NudityStrictness.Balanced))
         assertEquals(FlagPolicy.SENSITIVE_NSFW, FlagPolicy.BALANCED.sensitive, 0f)
@@ -169,6 +188,8 @@ class FlagPolicyTest {
         detectorId = "marqo-nsfw-384",
         modelVersion = "marqo-v1",
     )
+
+    private fun anime(score: Float) = animeResult(score)
 
     private fun faces(count: Float) = DetectionResult(
         scores = mapOf(FaceScanVersion.FACE_COUNT to count),

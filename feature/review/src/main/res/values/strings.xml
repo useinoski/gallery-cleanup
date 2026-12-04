@@ -32,6 +32,7 @@
     <string name="review_category_music">Music</string>
     <string name="review_category_other_audio">Voice notes and other audio</string>
     <string name="review_category_experimental">Experimental</string>
+    <string name="review_category_anime">Anime</string>
     <string name="review_category_audio">Audio</string>
     <string name="review_category_unflagged">Unflagged</string>
 </resources>
