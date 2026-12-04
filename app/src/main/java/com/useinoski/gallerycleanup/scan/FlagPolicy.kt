@@ -82,7 +82,8 @@ internal object FlagPolicy {
 
     /**
      * First-pass numbers, like the Balanced pair. The accuracy check on the
-     * labeled set is where they get tuned.
+     * labeled set is where they get tuned. The debug labeler keeps a copy of
+     * every pair in `AppCutoffs`; `AppCutoffsMirrorTest` fails until both match.
      */
     fun thresholds(strictness: NudityStrictness): NudityThresholds = when (strictness) {
         NudityStrictness.Relaxed -> NudityThresholds(sensitive = 0.95f, immodest = 0.70f)
