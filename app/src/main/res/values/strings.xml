@@ -80,6 +80,9 @@
     <string name="settings_nudity_help">How readily photos go into the Nudity and Suggestive lists.</string>
     <string name="settings_nudity_pending">Your lists still use the previous setting. Tap Scan for changes on the home screen to check your photos again. That scan takes longer than usual.</string>
     <string name="settings_footer">Turned-off lists are still checked on this phone, so turning one back on shows it right away. Nothing is uploaded.</string>
+    <string name="settings_notices">Open-source notices</string>
+    <string name="notices_title">Open-source notices</string>
+    <string name="notices_loading">Loading…</string>
     <string name="strictness_relaxed">Relaxed</string>
     <string name="strictness_relaxed_help">Flags only clear cases. Some photos may be missed.</string>
     <string name="strictness_balanced">Balanced</string>
