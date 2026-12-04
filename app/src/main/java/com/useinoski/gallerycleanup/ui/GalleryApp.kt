@@ -46,6 +46,7 @@ import com.useinoski.gallerycleanup.ui.navigation.GalleryDestination
 import com.useinoski.gallerycleanup.ui.navigation.galleryDestination
 import com.useinoski.gallerycleanup.ui.onboarding.OnboardingScreen
 import com.useinoski.gallerycleanup.ui.permission.PermissionGate
+import com.useinoski.gallerycleanup.ui.settings.NoticesRoute
 import com.useinoski.gallerycleanup.ui.settings.ReviewSettingsScreen
 
 /**
@@ -75,6 +76,8 @@ fun GalleryApp(
     // The review settings screen, opened from Home. Saved for rotation like
     // the review route. It is not its own activity, so back is handled here.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    // Open-source notices, opened from Settings. Back returns to Settings.
+    var noticesOpen by rememberSaveable { mutableStateOf(false) }
     val activity = LocalActivity.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -125,7 +128,10 @@ fun GalleryApp(
                     val openReview = reviewCategoryId
                         ?.let { id -> MediaCategory.fromId(id) }
                         ?.takeIf { category -> category in state.visibleTiles }
-                    if (settingsOpen) {
+                    if (settingsOpen && noticesOpen) {
+                        BackHandler { noticesOpen = false }
+                        NoticesRoute(onBack = { noticesOpen = false })
+                    } else if (settingsOpen) {
                         BackHandler { settingsOpen = false }
                         ReviewSettingsScreen(
                             hiddenCategories = state.hiddenCategories,
@@ -134,6 +140,7 @@ fun GalleryApp(
                             onCategoryShown = viewModel::setCategoryShown,
                             onNudityStrictness = viewModel::setNudityStrictness,
                             onBack = { settingsOpen = false },
+                            onOpenNotices = { noticesOpen = true },
                         )
                     } else if (openReview != null) {
                         ReviewRoute(

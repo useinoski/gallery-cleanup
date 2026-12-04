@@ -57,6 +57,7 @@ fun ReviewSettingsScreen(
     onCategoryShown: (MediaCategory, Boolean) -> Unit,
     onNudityStrictness: (NudityStrictness) -> Unit,
     onBack: () -> Unit,
+    onOpenNotices: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -168,6 +169,10 @@ fun ReviewSettingsScreen(
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(16.dp))
+            TextButton(onClick = onOpenNotices) {
+                Text(stringResource(R.string.settings_notices))
+            }
         }
     }
 }

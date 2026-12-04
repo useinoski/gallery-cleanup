@@ -25,6 +25,7 @@ import com.useinoski.gallerycleanup.ui.home.HomeTileCounts
 import com.useinoski.gallerycleanup.ui.home.homeTiles
 import com.useinoski.gallerycleanup.ui.onboarding.OnboardingScreen
 import com.useinoski.gallerycleanup.ui.permission.PermissionGate
+import com.useinoski.gallerycleanup.ui.settings.NoticesRoute
 import com.useinoski.gallerycleanup.ui.settings.ReviewSettingsScreen
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.ui.theme.GalleryTheme
@@ -587,6 +588,43 @@ class GalleryScreenTest {
         compose.onAllNodesWithText("Your lists still use the previous setting", substring = true)
             .assertCountEquals(0)
 
+        compose.onNodeWithText("Back").performClick()
+        assertEquals(1, backs)
+    }
+
+    @Test
+    fun settingsOpensTheOpenSourceNotices() {
+        var opened = 0
+        compose.setContent {
+            GalleryTheme {
+                ReviewSettingsScreen(
+                    hiddenCategories = emptySet(),
+                    nudityStrictness = NudityStrictness.Balanced,
+                    rescorePending = false,
+                    onCategoryShown = { _, _ -> },
+                    onNudityStrictness = {},
+                    onBack = {},
+                    onOpenNotices = { opened += 1 },
+                )
+            }
+        }
+        compose.onNodeWithText("Open-source notices").performScrollTo().performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun noticesScreenShowsTheBundledNoticesFile() {
+        var backs = 0
+        compose.setContent {
+            GalleryTheme {
+                NoticesRoute(onBack = { backs += 1 })
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Marqo nsfw-image-detection-384", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Apache License", substring = true).assertExists()
         compose.onNodeWithText("Back").performClick()
         assertEquals(1, backs)
     }

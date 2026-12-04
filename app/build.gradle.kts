@@ -1,14 +1,71 @@
+import java.util.Properties
+
 plugins {
     id("gallery.android-application")
 }
+
+// Upload key for Google Play. keystore.properties and the .jks file stay on
+// your computer: both are in .gitignore. See docs/play-release.md.
+val keystoreFile = rootProject.file("keystore.properties")
+val keystore = Properties().apply {
+    if (keystoreFile.isFile) keystoreFile.inputStream().use { load(it) }
+}
+val hasUploadKey = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    .all { key -> !keystore.getProperty(key).isNullOrBlank() }
 
 android {
     namespace = "com.useinoski.gallerycleanup"
 
     defaultConfig {
         applicationId = "com.useinoski.gallerycleanup"
+        // Raise versionCode by one for every upload to Play. Play refuses a
+        // bundle whose versionCode it has already seen.
         versionCode = 1
         versionName = "0.1.0"
+    }
+
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = rootProject.file(keystore.getProperty("storeFile"))
+                storePassword = keystore.getProperty("storePassword")
+                keyAlias = keystore.getProperty("keyAlias")
+                keyPassword = keystore.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 shrinks and obfuscates the release build. Library keep rules
+            // come from each AAR; ours are in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Without keystore.properties the release build is signed with the
+            // debug key, so `installRelease` still works for testing the R8
+            // build on a phone. Play rejects a debug-signed bundle, so such a
+            // build cannot be uploaded by mistake.
+            signingConfig = if (hasUploadKey) {
+                signingConfigs.getByName("upload")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+}
+
+if (!hasUploadKey) {
+    gradle.taskGraph.whenReady {
+        if (allTasks.any { task -> task.path == ":app:bundleRelease" }) {
+            logger.warn(
+                "keystore.properties not found or incomplete: the release bundle is signed " +
+                    "with the debug key and Play will refuse it. See docs/play-release.md.",
+            )
+        }
     }
 }
 
