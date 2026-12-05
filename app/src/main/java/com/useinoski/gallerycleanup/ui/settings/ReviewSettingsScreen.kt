@@ -34,11 +34,13 @@ import androidx.compose.ui.unit.dp
 import com.useinoski.gallerycleanup.R
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.settings.NudityStrictness
+import com.useinoski.gallerycleanup.settings.optInCategories
 import com.useinoski.gallerycleanup.ui.home.categoryLabel
 import com.useinoski.gallerycleanup.ui.home.homeTiles
 
 /**
- * Which review lists Home shows, and how strict the nudity filter is.
+ * Which review lists Home shows, the People filter (Women or Men list),
+ * and how strict the nudity filter is.
  *
  * Every event is a parameter, like [com.useinoski.gallerycleanup.ui.home.HomeScreen],
  * so a test can render it without a ViewModel or preferences.
@@ -90,7 +92,7 @@ fun ReviewSettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            homeTiles.forEach { category ->
+            homeTiles.filter { tile -> tile !in optInCategories }.forEach { category ->
                 val shown = category !in hiddenCategories
                 Row(
                     modifier = Modifier
@@ -113,6 +115,30 @@ fun ReviewSettingsScreen(
             }
 
             Spacer(Modifier.height(24.dp))
+            SectionTitle(R.string.settings_people_title)
+            Text(
+                text = stringResource(R.string.settings_people_help),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            val peopleChoice = peopleFilterChoice(hiddenCategories)
+            Column(Modifier.selectableGroup()) {
+                PeopleChoice.entries.forEach { choice ->
+                    ChoiceRow(
+                        selected = choice == peopleChoice,
+                        label = choice.label,
+                        help = choice.help,
+                        onClick = {
+                            optInCategories.forEach { category ->
+                                onCategoryShown(category, category == choice.shows)
+                            }
+                        },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
             SectionTitle(R.string.settings_nudity_title)
             Text(
                 text = stringResource(R.string.settings_nudity_help),
@@ -122,30 +148,12 @@ fun ReviewSettingsScreen(
             Spacer(Modifier.height(8.dp))
             Column(Modifier.selectableGroup()) {
                 NudityStrictness.entries.forEach { level ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = level == nudityStrictness,
-                                role = Role.RadioButton,
-                                onClick = { onNudityStrictness(level) },
-                            )
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = level == nudityStrictness, onClick = null)
-                        Column(Modifier.padding(start = 12.dp)) {
-                            Text(
-                                text = stringResource(strictnessLabel(level)),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = stringResource(strictnessHelp(level)),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    ChoiceRow(
+                        selected = level == nudityStrictness,
+                        label = strictnessLabel(level),
+                        help = strictnessHelp(level),
+                        onClick = { onNudityStrictness(level) },
+                    )
                 }
             }
             if (rescorePending) {
@@ -175,6 +183,54 @@ fun ReviewSettingsScreen(
             }
         }
     }
+}
+
+/** One radio row: the whole row is the click target, so TalkBack reads it as one item. */
+@Composable
+private fun ChoiceRow(
+    selected: Boolean,
+    @StringRes label: Int,
+    @StringRes help: Int,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(
+                text = stringResource(label),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = stringResource(help),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * The People filter's three choices. The choice is not stored on its own:
+ * it is which of [optInCategories] is shown, so Home and this screen read
+ * the same hidden-list setting.
+ */
+internal enum class PeopleChoice(val shows: MediaCategory?, @StringRes val label: Int, @StringRes val help: Int) {
+    Off(null, R.string.people_filter_off, R.string.people_filter_off_help),
+    Women(MediaCategory.Women, R.string.people_filter_women, R.string.people_filter_women_help),
+    Men(MediaCategory.Men, R.string.people_filter_men, R.string.people_filter_men_help),
+}
+
+/** Women or Men when exactly that list is shown, otherwise Off. */
+internal fun peopleFilterChoice(hidden: Set<MediaCategory>): PeopleChoice {
+    val shown = optInCategories - hidden
+    return PeopleChoice.entries.firstOrNull { choice -> choice.shows != null && shown == setOf(choice.shows) }
+        ?: PeopleChoice.Off
 }
 
 @Composable

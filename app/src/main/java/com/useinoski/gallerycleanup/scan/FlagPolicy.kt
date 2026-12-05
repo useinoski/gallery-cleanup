@@ -8,6 +8,7 @@ import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.detection.people.PeopleGenderDetector
 import com.useinoski.gallerycleanup.detection.text.TextAmount
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.settings.NudityStrictness
@@ -38,6 +39,11 @@ internal data class ImageSignals(
     val labels: DetectionResult? = null,
     val alcoholGambling: DetectionResult? = null,
     val anime: DetectionResult? = null,
+    /**
+     * Woman and man scores for the faces [faces] found ([PeopleGenderDetector]).
+     * Null when the photo has no face (nothing to check), on failure, or for a video.
+     */
+    val gender: DetectionResult? = null,
     /** Only measured when [anime] passed [FlagPolicy.ANIME_THRESHOLD]; null otherwise or on failure. */
     val text: DetectionResult? = null,
     /** True when the item sits in the phone's own camera folder ([FlagPolicy.isCameraFolder]). */
@@ -95,6 +101,10 @@ internal data class FlagDecision(
  * nothing else is stored as Unflagged and still listed under Anime through
  * its `item_category` row. See [isAnime] for the cutoffs and the filters
  * that keep screenshots, text images, and edited photos of people out.
+ *
+ * Women and Men (the People filter) work the same way: [categories] adds
+ * them to a People photo from [ImageSignals.gender], and they have no
+ * [ScanCategory]. See [genderCategories].
  */
 internal object FlagPolicy {
     const val SENSITIVE_NSFW = 0.85f
@@ -123,8 +133,19 @@ internal object FlagPolicy {
      * v4: EfficientNetV2-B2 feature model.
      * v5: alcohol head retrained with 4,500 people photos (fewer selfies).
      * v6: TinyCLIP feature model (fewer pools, vans, and building sites).
+     * v7: the People filter's Women and Men lists (photos with faces need a look).
      */
-    const val PHOTO_RULES_VERSION = 6
+    const val PHOTO_RULES_VERSION = 7
+
+    /**
+     * People filter cutoffs on [PeopleGenderDetector] scores. Every face
+     * gets a woman score; the man score is 1 minus it. At 0.5 each face
+     * lands in exactly one of the two lists. On 7,974 Open Images faces the
+     * head trained on 28,000 others put 94.8% of them in the right list.
+     * A photo with a man and a woman is in both.
+     */
+    const val WOMAN_THRESHOLD = 0.5f
+    const val MAN_THRESHOLD = 0.5f
 
     /**
      * Anime probability at or above this lists the photo under Anime.
@@ -253,7 +274,10 @@ internal object FlagPolicy {
         // ML Kit sometimes finds a face in a drawing; an Anime picture is not a person.
         val anime = isAnime(signals)
         val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
-        if (!anime && DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
+        if (!anime && DetectionScoring.exceeds(faces, FACE_THRESHOLD)) {
+            add(MediaCategory.People)
+            addAll(genderCategories(signals.gender))
+        }
 
         if (anime) add(MediaCategory.Anime)
     }
@@ -308,6 +332,23 @@ internal object FlagPolicy {
         val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
         if (DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)) return labels to gambling
         return null
+    }
+
+    /**
+     * [MediaCategory.Women] and/or [MediaCategory.Men] from the People
+     * filter scores. Both lists are always filled; Settings decides which one
+     * Home shows, so changing the filter needs no rescan.
+     */
+    fun genderCategories(gender: DetectionResult?): Set<MediaCategory> {
+        val scores = gender?.scores ?: return emptySet()
+        return buildSet {
+            if (DetectionScoring.exceeds(scores[PeopleGenderDetector.WOMAN] ?: 0f, WOMAN_THRESHOLD)) {
+                add(MediaCategory.Women)
+            }
+            if (DetectionScoring.exceeds(scores[PeopleGenderDetector.MAN] ?: 0f, MAN_THRESHOLD)) {
+                add(MediaCategory.Men)
+            }
+        }
     }
 
     /** True when the classifier should run the text check: the anime score alone qualifies. */

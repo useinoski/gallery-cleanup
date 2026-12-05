@@ -12,7 +12,7 @@ Everything happens on your phone. Tahir does not upload, send or share your phot
 
 With your permission, the app reads the photos, videos and (only if you turn on audio scanning) audio files in your phone's shared media library. If you allow only selected photos, it reads only those.
 
-To sort items into review lists, the app runs on-device models that estimate whether an image contains nudity or immodest content, and counts faces. Faces are counted, not recognized or identified. Results are scores, and they can be wrong: the app never deletes anything by itself.
+To sort items into review lists, the app runs on-device models that estimate whether an image contains nudity or immodest content, and counts faces. If you turn on the People filter, it also guesses whether each face looks like a woman or a man, on the phone. Faces are never recognized or identified. Results are scores, and they can be wrong: the app never deletes anything by itself.
 
 ## What the app stores
 

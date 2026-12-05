@@ -7,7 +7,9 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  *
  * Audio is two tiles: [MediaCategory.Music] and [MediaCategory.OtherAudio]
  * (voice notes, recordings, ringtones). Screenshots and chat images are not
- * lists. Old items has no Home tile yet.
+ * lists. Old items has no Home tile yet. Women and Men are the People
+ * filter's lists; they stay hidden until the user picks that filter
+ * ([com.useinoski.gallerycleanup.settings.PeopleFilter]).
  */
 internal val homeTiles: List<MediaCategory> = listOf(
     MediaCategory.Sensitive,
@@ -15,6 +17,8 @@ internal val homeTiles: List<MediaCategory> = listOf(
     MediaCategory.Experimental,
     MediaCategory.Anime,
     MediaCategory.People,
+    MediaCategory.Women,
+    MediaCategory.Men,
     MediaCategory.Videos,
     MediaCategory.Music,
     MediaCategory.OtherAudio,

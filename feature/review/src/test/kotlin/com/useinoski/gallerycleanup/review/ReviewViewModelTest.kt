@@ -439,6 +439,8 @@ class ReviewCategoryTest {
             MediaCategory.OtherAudio to R.string.review_category_other_audio,
             MediaCategory.Videos to R.string.review_category_videos,
             MediaCategory.People to R.string.review_category_people,
+            MediaCategory.Women to R.string.review_category_women,
+            MediaCategory.Men to R.string.review_category_men,
             MediaCategory.Experimental to R.string.review_category_experimental,
             MediaCategory.Anime to R.string.review_category_anime,
         )
