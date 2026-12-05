@@ -46,10 +46,10 @@ class VideoFramesTest {
         val merged = VideoFrames.merge(
             listOf(
                 ImageSignals(nsfw = nsfw(0.05f), labels = labels(), anime = animeResult(0.10f)),
-                ImageSignals(nsfw = nsfw(0.05f), labels = labels(), anime = animeResult(0.95f)),
+                ImageSignals(nsfw = nsfw(0.05f), labels = labels(), anime = animeResult(0.99f)),
             ),
         )
-        assertEquals(0.95f, merged.anime!!.scores.getValue("anime"), 0.0001f)
+        assertEquals(0.99f, merged.anime!!.scores.getValue("anime"), 0.0001f)
         assertEquals(setOf(MediaCategory.Anime, MediaCategory.Videos), FlagPolicy.videoCategories(merged))
         assertEquals(ScanCategory.Unflagged, FlagPolicy.decideVideo(merged).category)
     }

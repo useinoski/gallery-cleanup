@@ -165,13 +165,23 @@ listOf("debug", "release").forEach { variant ->
             // play-services-mlkit-face-detection. com.google.mlkit:face-detection
             // depends on it and the build does not compile without it. Any other
             // play-services-mlkit artifact is the downloadable model and is forbidden.
-            val allowedClient = "com.google.android.gms:play-services-mlkit-face-detection:"
-            val unexpected = playMlkit.filterNot { coordinate -> coordinate.startsWith(allowedClient) }
+            // Bundled text recognition does the same: com.google.mlkit:text-recognition
+            // depends on play-services-mlkit-text-recognition (TextRecognition and
+            // TextRecognizer are compiled there) and its -common AAR. The Latin model
+            // bytes are in the com.google.mlkit artifact, so nothing is downloaded.
+            val allowedClients = listOf(
+                "com.google.android.gms:play-services-mlkit-face-detection:",
+                "com.google.android.gms:play-services-mlkit-text-recognition:",
+                "com.google.android.gms:play-services-mlkit-text-recognition-common:",
+            )
+            val unexpected = playMlkit.filterNot { coordinate ->
+                allowedClients.any { allowed -> coordinate.startsWith(allowed) }
+            }
             if (unexpected.isNotEmpty()) {
                 error(
                     "Unexpected unbundled ML Kit artifacts on the $variant runtime classpath: " +
                         unexpected.joinToString() +
-                        ". Only the face-detection API client pulled by com.google.mlkit:face-detection is allowed.",
+                        ". Only the face-detection and text-recognition API clients pulled by the bundled ML Kit artifacts are allowed.",
                 )
             }
         }
