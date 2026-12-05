@@ -110,8 +110,7 @@ The app declares `READ_MEDIA_IMAGES` and `READ_MEDIA_VIDEO`, so the declaration 
 
 ### Store listing (draft, edit freely)
 
-- Short description (80 characters max): `Find and clear unwanted photos, videos and audio. Private, on-device, no upload.`
-- Full description: written in week 9 with the screenshots, after the wording review.
+- Short description and full description: see [store-listing.md](store-listing.md).
 
 ## 5. When the developer account is ready
 
