@@ -63,7 +63,7 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    a flat graphic can score as anime. The app lists the picture for review
    and does not delete anything by itself.
 
-6. TinyCLIP ViT-40M/32 Text-19M (LAION-400M)
+6. TinyCLIP ViT-40M/32 (LAION-400M)
    License: MIT License
    Source: https://github.com/microsoft/Cream/tree/main/TinyCLIP
    Weights: https://github.com/wkcn/TinyCLIP-model-zoo/releases
