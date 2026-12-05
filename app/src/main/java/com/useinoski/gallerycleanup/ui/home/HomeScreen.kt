@@ -1,17 +1,24 @@
 package com.useinoski.gallerycleanup.ui.home
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -21,12 +28,22 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.useinoski.gallerycleanup.R
 import com.useinoski.gallerycleanup.media.AudioScanRequest
@@ -40,6 +57,7 @@ import com.useinoski.gallerycleanup.model.ScanPhase
 import com.useinoski.gallerycleanup.model.ScanProgress
 import com.useinoski.gallerycleanup.scan.scanAppearsRunning
 import java.text.NumberFormat
+import kotlin.random.Random
 
 /**
  * Counts for whatever the user has allowed. Every event is a parameter, so a
@@ -71,182 +89,425 @@ fun HomeScreen(
     onOpenReviewSettings: () -> Unit = {},
     videoScanningEnabled: Boolean = true,
     onVideoScanningChange: (Boolean) -> Unit = {},
+    onStartClearing: (MediaCategory) -> Unit = onOpenReview,
 ) {
-    Column(
-        modifier = Modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 28.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            // onOpenSettings is the system app-info page for permissions.
-            // This one is the app's own review settings screen.
-            TextButton(onClick = onOpenReviewSettings) {
-                Text(stringResource(R.string.settings_open))
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.home_title),
-            style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (loading) {
-            Spacer(Modifier.height(16.dp))
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        if (loading && counts.images == null && counts.videos == null && counts.music == null) {
-            Text(
-                text = stringResource(R.string.counting),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        if (failed) {
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.read_error),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            TextButton(onClick = onRetry) {
-                Text(stringResource(R.string.try_again))
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        ScanCard(
-            access = access,
-            audioScanningEnabled = audioScanningEnabled,
+    val visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories }
+    val left = flaggedCounts.flaggedIn(visibleTiles)
+    val running = scanAppearsRunning(scan.phase, workActive)
+    val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
+    val firstToClear = visibleTiles.firstOrNull { tile -> flaggedCounts[tile] > 0 }
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        WaterHeader(
+            left = left,
+            showCount = running || scan.phase != ScanPhase.Idle || left > 0,
             scan = scan,
-            workActive = workActive,
-            flaggedCounts = flaggedCounts,
-            visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories },
-            onStartScan = onStartScan,
-            onCancelScan = onCancelScan,
-            onOpenReview = onOpenReview,
-            videoScanningEnabled = videoScanningEnabled,
-            onVideoScanningChange = onVideoScanningChange,
+            running = running,
+            loading = loading,
+            onOpenReviewSettings = onOpenReviewSettings,
         )
-        Spacer(Modifier.height(16.dp))
-        CountCards(
-            access = access,
-            counts = counts,
-            onAllowImages = onAllowImages,
-            onAllowVideos = onAllowVideos,
-            onOpenSettings = onOpenSettings,
-        )
-        if (access.visualIsPartial) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            if (loading && counts.images == null && counts.videos == null && counts.music == null) {
+                Text(
+                    text = stringResource(R.string.counting),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (failed) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.read_error),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(R.string.try_again))
+                }
+            }
+            if (scan.phase != ScanPhase.Idle || left > 0) {
+                CategoryRows(flaggedCounts, visibleTiles, onOpenReview)
+            }
+            if (firstToClear != null && !running) {
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { onStartClearing(firstToClear) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Text(stringResource(R.string.home_start_clearing), style = MaterialTheme.typography.titleMedium)
+                }
+                Text(
+                    text = stringResource(R.string.home_start_clearing_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(16.dp))
-            PartialBanner(onSelectMore = onSelectMore, onAllowAll = onAllowAll)
+            ScanControls(
+                running = running,
+                canScan = canScan,
+                prominent = firstToClear == null,
+                completed = scan.phase == ScanPhase.Completed,
+                showVideoSwitch = access.videos.canRead,
+                videoScanningEnabled = videoScanningEnabled,
+                onVideoScanningChange = onVideoScanningChange,
+                onStartScan = onStartScan,
+                onCancelScan = onCancelScan,
+            )
+            SectionTitle(stringResource(R.string.home_library_title))
+            CountCards(
+                access = access,
+                counts = counts,
+                onAllowImages = onAllowImages,
+                onAllowVideos = onAllowVideos,
+                onOpenSettings = onOpenSettings,
+            )
+            if (access.visualIsPartial) {
+                Spacer(Modifier.height(12.dp))
+                PartialBanner(onSelectMore = onSelectMore, onAllowAll = onAllowAll)
+            }
+            Spacer(Modifier.height(12.dp))
+            AudioCard(
+                access = access,
+                counts = counts,
+                audioScanningEnabled = audioScanningEnabled,
+                sdkInt = sdkInt,
+                onTurnOnAudio = onTurnOnAudio,
+                onOpenSettings = onOpenSettings,
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                text = stringResource(R.string.home_footer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(28.dp))
         }
-        Spacer(Modifier.height(16.dp))
-        AudioCard(
-            access = access,
-            counts = counts,
-            audioScanningEnabled = audioScanningEnabled,
-            sdkInt = sdkInt,
-            onTurnOnAudio = onTurnOnAudio,
-            onOpenSettings = onOpenSettings,
-        )
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.home_footer),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    }
+}
+
+/**
+ * The block of water at the top of Home. The big number is what is still
+ * waiting in the lists that are turned on. Each waiting item is drawn as a
+ * bubble (up to [MAX_BUBBLES]), so the water calms down as the user clears
+ * items and is still when nothing is left.
+ *
+ * Before the first scan there is nothing to count, so the header shows the
+ * title instead of a zero.
+ */
+@Composable
+private fun WaterHeader(
+    left: Int,
+    showCount: Boolean,
+    scan: ScanProgress,
+    running: Boolean,
+    loading: Boolean,
+    onOpenReviewSettings: () -> Unit,
+) {
+    val top = MaterialTheme.colorScheme.tertiary
+    val bottom = MaterialTheme.colorScheme.tertiaryContainer
+    val onWater = MaterialTheme.colorScheme.onTertiary
+    val ground = MaterialTheme.colorScheme.background
+    val bubbles = remember(left) { bubblePositions(left.coerceAtMost(MAX_BUBBLES)) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(top, bottom))),
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            bubbles.forEach { bubble ->
+                drawCircle(
+                    color = onWater.copy(alpha = 0.5f),
+                    radius = bubble.radius.dp.toPx(),
+                    center = Offset(size.width * bubble.x, size.height * bubble.y),
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+            val waveTop = size.height - WAVE_HEIGHT.dp.toPx()
+            val wave = Path().apply {
+                moveTo(0f, waveTop + 14.dp.toPx())
+                cubicTo(
+                    size.width * 0.25f, waveTop - 6.dp.toPx(),
+                    size.width * 0.45f, waveTop + 2.dp.toPx(),
+                    size.width * 0.6f, waveTop + 16.dp.toPx(),
+                )
+                cubicTo(
+                    size.width * 0.75f, waveTop + 28.dp.toPx(),
+                    size.width * 0.9f, waveTop + 6.dp.toPx(),
+                    size.width, waveTop + 8.dp.toPx(),
+                )
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(wave, ground)
+        }
+        Column(
+            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = (WAVE_HEIGHT + 12).dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = onWater,
+                )
+                Text(
+                    text = stringResource(R.string.app_name_arabic),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = onWater,
+                    modifier = Modifier.padding(start = 10.dp).weight(1f),
+                )
+                // onOpenSettings is the system app-info page for permissions.
+                // This one is the app's own review settings screen.
+                TextButton(
+                    onClick = onOpenReviewSettings,
+                    colors = ButtonDefaults.textButtonColors(contentColor = onWater),
+                ) {
+                    Text(stringResource(R.string.settings_open))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (showCount) {
+                Text(
+                    text = NumberFormat.getIntegerInstance().format(left),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = onWater,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = if (left == 0 && !running && scan.phase == ScanPhase.Completed) {
+                        stringResource(R.string.home_all_clear)
+                    } else {
+                        pluralStringResource(R.plurals.home_left_to_clear, left)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = onWater,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.home_title),
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = onWater,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+            Column(modifier = Modifier.padding(end = 12.dp)) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(scanMessage(if (running) ScanPhase.Running else scan.phase)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = onWater.copy(alpha = 0.9f),
+                )
+                if (running || loading) {
+                    Spacer(Modifier.height(10.dp))
+                    if (running && scan.total > 0) {
+                        val fraction = (scan.scanned.toFloat() / scan.total.toFloat()).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            color = onWater,
+                            trackColor = onWater.copy(alpha = 0.25f),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = stringResource(R.string.scan_progress, scan.scanned, scan.total),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = onWater,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            color = onWater,
+                            trackColor = onWater.copy(alpha = 0.25f),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                if (running) {
+                    scan.byType.forEach { progress ->
+                        Text(
+                            text = stringResource(
+                                R.string.scan_type_progress,
+                                stringResource(typeLabel(progress.type)),
+                                progress.scanned,
+                                progress.total,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = onWater.copy(alpha = 0.9f),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val MAX_BUBBLES = 18
+private const val WAVE_HEIGHT = 36
+
+/** One bubble: [x] and [y] are fractions of the header, [radius] is in dp. */
+internal data class Bubble(val x: Float, val y: Float, val radius: Float)
+
+/**
+ * Where the bubbles go. Seeded, so the same count always draws the same
+ * picture and the water does not jump on every recomposition. They stay in
+ * the right part of the header, away from the number.
+ */
+internal fun bubblePositions(count: Int): List<Bubble> {
+    val random = Random(BUBBLE_SEED)
+    return List(count.coerceAtLeast(0)) {
+        Bubble(
+            x = 0.6f + random.nextFloat() * 0.35f,
+            y = 0.18f + random.nextFloat() * 0.55f,
+            radius = 2.5f + random.nextFloat() * 7f,
         )
     }
 }
 
+private const val BUBBLE_SEED = 7
+
 @Composable
-private fun ScanCard(
-    access: LibraryAccess,
-    audioScanningEnabled: Boolean,
-    scan: ScanProgress,
-    workActive: Boolean,
-    flaggedCounts: HomeTileCounts,
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
+    )
+}
+
+/**
+ * One row per list: name, count, and a thin bar sized against the biggest
+ * list. A row with items opens that list; an empty row is not clickable.
+ * The row's description ("Nudity: 2") is what TalkBack reads and what tests
+ * look up.
+ */
+@Composable
+private fun CategoryRows(
+    counts: HomeTileCounts,
     visibleTiles: List<MediaCategory>,
-    onStartScan: () -> Unit,
-    onCancelScan: () -> Unit,
     onOpenReview: (MediaCategory) -> Unit,
-    videoScanningEnabled: Boolean,
-    onVideoScanningChange: (Boolean) -> Unit,
 ) {
-    val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
-    val running = scanAppearsRunning(scan.phase, workActive)
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp)) {
-            Text(
-                text = stringResource(R.string.scan_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(scanMessage(if (running) ScanPhase.Running else scan.phase)),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (running) {
-                Spacer(Modifier.height(12.dp))
-                if (scan.total > 0) {
-                    val fraction = (scan.scanned.toFloat() / scan.total.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        text = stringResource(R.string.scan_progress, scan.scanned, scan.total),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                scan.byType.forEach { progress ->
-                    Text(
-                        text = stringResource(
-                            R.string.scan_type_progress,
-                            stringResource(typeLabel(progress.type)),
-                            progress.scanned,
-                            progress.total,
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+    SectionTitle(stringResource(R.string.home_lists_title))
+    if (visibleTiles.isEmpty()) {
+        Text(
+            text = stringResource(R.string.flagged_all_hidden),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val biggest = visibleTiles.maxOf { tile -> counts[tile] }.coerceAtLeast(1)
+    visibleTiles.forEach { category ->
+        val count = counts[category]
+        val label = stringResource(categoryLabel(category))
+        val summary = stringResource(R.string.flagged_count, label, count)
+        val action = stringResource(R.string.review_open, label)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .then(
+                    if (count > 0) {
+                        Modifier.clickable(onClickLabel = action, role = Role.Button) { onOpenReview(category) }
+                    } else {
+                        Modifier
+                    },
+                )
+                .semantics(mergeDescendants = true) { contentDescription = summary }
+                .padding(horizontal = 4.dp, vertical = 9.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = if (count > 0) {
+                        MaterialTheme.colorScheme.onBackground
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = NumberFormat.getIntegerInstance().format(count),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            if (scan.phase != ScanPhase.Idle || flaggedCounts.flaggedIn(visibleTiles) > 0) {
-                FlaggedCounts(flaggedCounts, visibleTiles, onOpenReview)
-            }
-            Spacer(Modifier.height(12.dp))
-            if (running) {
-                OutlinedButton(onClick = onCancelScan, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.scan_cancel))
-                }
-            } else {
-                if (access.videos.canRead) {
-                    VideoScanSwitch(videoScanningEnabled, onVideoScanningChange)
-                    Spacer(Modifier.height(8.dp))
-                }
-                Button(onClick = onStartScan, enabled = canScan, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(
-                            if (scan.phase == ScanPhase.Completed) R.string.scan_again else R.string.scan_start,
-                        ),
-                    )
-                }
-                if (!canScan) {
-                    Text(
-                        text = stringResource(R.string.scan_need_access),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                if (count > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((count.toFloat() / biggest).coerceIn(0.03f, 1f))
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.primary),
                     )
                 }
             }
         }
+    }
+}
+
+/**
+ * Start or cancel a scan. [prominent] is true when there is nothing to clear,
+ * so scanning is the main action; otherwise Start clearing is, and this is
+ * the quieter outlined button under it.
+ */
+@Composable
+private fun ScanControls(
+    running: Boolean,
+    canScan: Boolean,
+    prominent: Boolean,
+    completed: Boolean,
+    showVideoSwitch: Boolean,
+    videoScanningEnabled: Boolean,
+    onVideoScanningChange: (Boolean) -> Unit,
+    onStartScan: () -> Unit,
+    onCancelScan: () -> Unit,
+) {
+    if (running) {
+        OutlinedButton(onClick = onCancelScan, shape = CircleShape, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text(stringResource(R.string.scan_cancel))
+        }
+        return
+    }
+    if (showVideoSwitch) {
+        VideoScanSwitch(videoScanningEnabled, onVideoScanningChange)
+        Spacer(Modifier.height(8.dp))
+    }
+    val label = stringResource(if (completed) R.string.scan_again else R.string.scan_start)
+    if (prominent) {
+        Button(onClick = onStartScan, enabled = canScan, shape = CircleShape, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
+    } else {
+        OutlinedButton(onClick = onStartScan, enabled = canScan, shape = CircleShape, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text(label)
+        }
+    }
+    if (!canScan) {
+        Text(
+            text = stringResource(R.string.scan_need_access),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 
@@ -277,45 +538,6 @@ private fun VideoScanSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
             )
         }
         Switch(checked = enabled, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun FlaggedCounts(
-    counts: HomeTileCounts,
-    visibleTiles: List<MediaCategory>,
-    onOpenReview: (MediaCategory) -> Unit,
-) {
-    Spacer(Modifier.height(12.dp))
-    Text(
-        text = stringResource(R.string.flagged_title),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    if (visibleTiles.isEmpty()) {
-        Text(
-            text = stringResource(R.string.flagged_all_hidden),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-    }
-    visibleTiles.forEach { category ->
-        val count = counts[category]
-        Text(
-            text = stringResource(
-                R.string.flagged_count,
-                stringResource(categoryLabel(category)),
-                count,
-            ),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        if (count > 0) {
-            TextButton(onClick = { onOpenReview(category) }) {
-                Text(stringResource(R.string.review_open, stringResource(categoryLabel(category))))
-            }
-        }
     }
 }
 
@@ -415,7 +637,7 @@ private fun CountCard(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+    Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(18.dp)) {
             Text(text = label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
@@ -479,7 +701,10 @@ private fun AudioCard(
     onTurnOnAudio: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
         Column(Modifier.padding(18.dp)) {
             Text(
                 text = stringResource(R.string.label_audio),

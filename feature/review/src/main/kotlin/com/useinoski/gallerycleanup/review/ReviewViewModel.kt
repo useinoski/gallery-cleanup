@@ -214,6 +214,29 @@ internal class ReviewViewModel(
     }
 
     /**
+     * One-at-a-time Keep: marks just [item] kept, without touching the
+     * selection (which holds the items picked to clear). The snackbar and
+     * Undo work the same as for [keepSelected].
+     */
+    fun keepOne(item: ReviewItem) {
+        if (keepInFlight || trashStarting || trash.active.value) return
+        val keys = listOf(MediaKey(item.mediaType, item.id))
+        keepInFlight = true
+        viewModelScope.launch {
+            try {
+                decisions.markKept(keys)
+                _keepNotice.value = ReviewNotice.Kept(keys)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _keepNotice.value = ReviewNotice.KeepFailed
+            } finally {
+                keepInFlight = false
+            }
+        }
+    }
+
+    /**
      * Asks the system to move the visible selection to trash, in batches of
      * [MAX_TRASH_BATCH]. Nothing is marked until the system returns OK for a
      * batch. Cancel keeps the selection; so does a failure, which also shows

@@ -14,55 +14,88 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Pine = Color(0xFF1E3A34)
-private val PineBright = Color(0xFF8FBFB0)
-private val Ember = Color(0xFFB85C38)
-private val Paper = Color(0xFFF3EEE6)
-private val PaperCard = Color(0xFFFAF7F2)
-private val PaperDeep = Color(0xFFE7E0D4)
-private val Ink = Color(0xFF1C1B19)
-private val InkMuted = Color(0xFF5C574E)
-private val Night = Color(0xFF121412)
-private val NightCard = Color(0xFF1C201E)
-private val NightInk = Color(0xFFE7E2D8)
+// Tahir means pure. The palette is clear water: a bright surface teal, a
+// deeper sea blue, and a dark ink that reads as deep water.
+private val WaterBright = Color(0xFF0AA6C8)
+private val WaterDeep = Color(0xFF06688E)
+private val WaterMist = Color(0xFFE3F3F8)
+private val DeepInk = Color(0xFF0B2733)
+private val InkMuted = Color(0xFF4B6670)
+private val NightSea = Color(0xFF061820)
+private val NightCard = Color(0xFF0D2630)
+private val NightInk = Color(0xFFE4F2F6)
 
 private val LightColors = lightColorScheme(
-    primary = Pine,
-    onPrimary = Paper,
-    secondary = Ember,
+    primary = WaterDeep,
+    onPrimary = Color.White,
+    primaryContainer = WaterMist,
+    onPrimaryContainer = WaterDeep,
+    secondary = DeepInk,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF3D7C8),
-    onSecondaryContainer = Color(0xFF3D2418),
-    background = Paper,
-    onBackground = Ink,
-    surface = PaperCard,
-    onSurface = Ink,
-    surfaceVariant = PaperDeep,
+    secondaryContainer = WaterMist,
+    onSecondaryContainer = DeepInk,
+    // tertiary and tertiaryContainer are the top and bottom of the water
+    // band on Home and Review (a vertical gradient). Text on it is onTertiary.
+    tertiary = WaterBright,
+    onTertiary = Color.White,
+    tertiaryContainer = WaterDeep,
+    onTertiaryContainer = Color.White,
+    background = Color.White,
+    onBackground = DeepInk,
+    surface = Color.White,
+    onSurface = DeepInk,
+    surfaceVariant = WaterMist,
     onSurfaceVariant = InkMuted,
-    error = Color(0xFF8C2F2F),
+    outlineVariant = Color(0xFFD3E7EE),
+    // Cards and dialogs read these. Without them Material falls back to its
+    // own lavender greys.
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF6FBFC),
+    surfaceContainer = Color(0xFFF0F8FA),
+    surfaceContainerHigh = WaterMist,
+    surfaceContainerHighest = WaterMist,
+    error = Color(0xFFB3261E),
     onError = Color.White,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = PineBright,
-    onPrimary = Night,
-    secondary = Color(0xFFE7B496),
-    onSecondary = Night,
-    secondaryContainer = Color(0xFF5A3224),
-    onSecondaryContainer = Color(0xFFF6E4D8),
-    background = Night,
+    primary = Color(0xFF5FD0EA),
+    onPrimary = NightSea,
+    primaryContainer = Color(0xFF0E3A4A),
+    onPrimaryContainer = Color(0xFFBFEFFA),
+    secondary = NightInk,
+    onSecondary = NightSea,
+    secondaryContainer = Color(0xFF0E3A4A),
+    onSecondaryContainer = NightInk,
+    tertiary = Color(0xFF0B5E74),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFF07364A),
+    onTertiaryContainer = Color.White,
+    background = NightSea,
     onBackground = NightInk,
     surface = NightCard,
     onSurface = NightInk,
-    surfaceVariant = Color(0xFF2A302C),
-    onSurfaceVariant = Color(0xFFC9C2B6),
+    surfaceVariant = Color(0xFF123240),
+    onSurfaceVariant = Color(0xFFA9C4CC),
+    outlineVariant = Color(0xFF1C4352),
+    surfaceContainerLowest = NightSea,
+    surfaceContainerLow = Color(0xFF0A202A),
+    surfaceContainer = NightCard,
+    surfaceContainerHigh = Color(0xFF102D38),
+    surfaceContainerHighest = Color(0xFF123240),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
 )
 
 private val GalleryTypography = Typography(
+    displayLarge = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 84.sp,
+        lineHeight = 88.sp,
+        letterSpacing = (-3).sp,
+    ),
     headlineLarge = TextStyle(
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 42.sp,
         letterSpacing = (-0.5).sp,
@@ -90,7 +123,8 @@ private val GalleryTypography = Typography(
 )
 
 private val GalleryShapes = Shapes(
-    medium = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
     large = RoundedCornerShape(28.dp),
 )
 

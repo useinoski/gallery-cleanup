@@ -9,6 +9,10 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.useinoski.gallerycleanup.media.MediaCounts
@@ -305,7 +309,7 @@ class GalleryScreenTest {
         compose.onNodeWithText("Start scan").performScrollTo().performClick()
         assertTrue(started == 1)
         compose.onAllNodesWithText("Cancel scan").assertCountEquals(0)
-        compose.onAllNodesWithText("Nudity: 0").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Nudity: 0").assertCountEquals(0)
     }
 
     @Test
@@ -349,21 +353,21 @@ class GalleryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Nudity: 2").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("People: 5").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Videos: 1").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Suggestive: 0").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Experimental: 0").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Music: 7").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Review Music").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Review Voice notes and other audio").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Nudity: 2").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("People: 5").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Videos: 1").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Suggestive: 0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Experimental: 0").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Music: 7").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Music: 7").assertHasClickAction()
+        compose.onNodeWithContentDescription("Voice notes and other audio: 4").assertHasClickAction()
         compose.onAllNodesWithText("Screenshots", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Unflagged").assertCountEquals(0)
-        compose.onNodeWithText("Review Nudity").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Review People").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Review Videos").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("Review Suggestive").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Nudity: 2").assertHasClickAction()
+        compose.onNodeWithContentDescription("People: 5").assertHasClickAction()
+        compose.onNodeWithContentDescription("Videos: 1").assertHasClickAction()
+        compose.onNodeWithContentDescription("Suggestive: 0").assertHasNoClickAction()
     }
 
     @Test
@@ -402,11 +406,11 @@ class GalleryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Review Nudity").performScrollTo().performClick()
-        compose.onNodeWithText("Review Voice notes and other audio").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Nudity: 2").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Voice notes and other audio: 2").performScrollTo().performClick()
         assertEquals(listOf(MediaCategory.Sensitive, MediaCategory.OtherAudio), opened)
-        compose.onAllNodesWithText("Review Music").assertCountEquals(0)
-        compose.onAllNodesWithText("Review Suggestive").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Music: 0").assertHasNoClickAction()
+        compose.onNodeWithContentDescription("Suggestive: 0").assertHasNoClickAction()
     }
 
     @Test
@@ -513,11 +517,11 @@ class GalleryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("Nudity: 3").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("People: 3").assertCountEquals(0)
-        compose.onAllNodesWithText("Review People").assertCountEquals(0)
-        compose.onAllNodesWithText("Music: 3").assertCountEquals(0)
-        compose.onNodeWithText("Voice notes and other audio: 3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Nudity: 3").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("People: 3").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("People: 0").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Music: 3").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Voice notes and other audio: 3").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Settings").performScrollTo().performClick()
         assertEquals(1, settingsOpened)
     }
@@ -552,7 +556,7 @@ class GalleryScreenTest {
             }
         }
         compose.onNodeWithText("Every list is turned off in Settings.").performScrollTo().assertIsDisplayed()
-        compose.onAllNodesWithText("Nudity: 0").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Nudity: 0").assertCountEquals(0)
     }
 
     @Test

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tahir</string>
+    <string name="app_name_arabic" translatable="false">طاهر</string>
 
     <string name="privacy_promise">Your photos never leave your phone. No account, no uploads.</string>
     <string name="onboarding_title">Your photos stay here</string>
@@ -46,7 +47,6 @@
     <string name="audio_need_photos">On Android 11 and 12, audio uses the same storage permission as photos. Allow photos and videos first, then turn audio scanning on.</string>
     <string name="audio_split">%1$,d music · %2$,d other</string>
 
-    <string name="scan_title">Scan this phone</string>
     <string name="scan_start">Start scan</string>
     <string name="scan_again">Scan for changes</string>
     <string name="scan_cancel">Cancel scan</string>
@@ -63,7 +63,6 @@
     <string name="scan_videos_off_help">Videos are skipped this time. Ones already listed stay listed.</string>
     <string name="scan_need_access">Allow photos or videos before scanning.</string>
 
-    <string name="flagged_title">Flagged</string>
     <string name="flagged_count">%1$s: %2$,d</string>
     <string name="review_open">Review %1$s</string>
     <string name="category_nudity">Nudity</string>
@@ -76,6 +75,15 @@
     <string name="flagged_all_hidden">Every list is turned off in Settings.</string>
 
     <string name="settings_open">Settings</string>
+    <plurals name="home_left_to_clear">
+        <item quantity="one">item left to clear</item>
+        <item quantity="other">items left to clear</item>
+    </plurals>
+    <string name="home_all_clear">All clear. Nothing is waiting.</string>
+    <string name="home_start_clearing">Start clearing</string>
+    <string name="home_start_clearing_help">One photo at a time. Swipe left to clear, right to keep.</string>
+    <string name="home_lists_title">Lists</string>
+    <string name="home_library_title">Your library</string>
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_lists_title">Lists to show</string>
