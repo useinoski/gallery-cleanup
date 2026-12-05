@@ -37,11 +37,11 @@ class AlcoholGamblingTest {
             File("src/main/assets/${AlcoholGamblingVersions.HEADS_ASSET}").readBytes(),
         )
         val zeros = heads.scores(FloatArray(AlcoholGamblingVersions.FEATURES))
-        assertEquals(0.0014486f, zeros.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
-        assertEquals(0.0003290f, zeros.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
+        assertEquals(0.0012370f, zeros.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
+        assertEquals(0.0001017f, zeros.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
         val tenths = heads.scores(FloatArray(AlcoholGamblingVersions.FEATURES) { 0.1f })
-        assertEquals(0.0021571f, tenths.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
-        assertEquals(0.0003985f, tenths.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
+        assertEquals(0.9222023f, tenths.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
+        assertEquals(0.9999996f, tenths.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
         assertEquals(
             listOf(AlcoholGamblingDetector.ALCOHOL, AlcoholGamblingDetector.GAMBLING),
             zeros.keys.toList(),

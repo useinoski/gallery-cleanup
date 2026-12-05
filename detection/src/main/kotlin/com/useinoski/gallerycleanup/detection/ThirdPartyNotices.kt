@@ -37,7 +37,7 @@ object ThirdPartyNotices {
             name = "LiteRT",
             license = "Apache License 2.0",
             url = "https://ai.google.dev/edge/litert",
-            summary = "On-device runtime that executes the Marqo, anime, and EfficientNetV2-B2 models. " +
+            summary = "On-device runtime that executes the Marqo, anime, and TinyCLIP models. " +
                 "Bundled in the app.",
         ),
         Component(
@@ -48,11 +48,11 @@ object ThirdPartyNotices {
                 "shipped as an unmodified float32 LiteRT conversion.",
         ),
         Component(
-            name = "Keras EfficientNetV2-B2 (ImageNet weights)",
-            license = "Apache License 2.0",
-            url = "https://keras.io/api/applications/efficientnet_v2/",
+            name = "TinyCLIP ViT-40M/32 (LAION-400M)",
+            license = "MIT License",
+            url = "https://github.com/microsoft/Cream/tree/main/TinyCLIP",
             summary = "On-device image model used as a feature extractor for the alcohol and " +
-                "gambling check. Top removed, converted to LiteRT with int8 weights.",
+                "gambling check. Image encoder only, converted to LiteRT with int8 weights.",
         ),
     )
 

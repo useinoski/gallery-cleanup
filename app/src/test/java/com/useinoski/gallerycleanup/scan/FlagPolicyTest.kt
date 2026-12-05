@@ -20,12 +20,12 @@ class FlagPolicyTest {
         val signals = ImageSignals(
             labels = labels(alcohol = 0.3f),
             faces = faces(1f),
-            alcoholGambling = model(alcohol = 0.97f),
+            alcoholGambling = model(alcohol = 0.995f),
         )
         val decision = FlagPolicy.decide(signals)
         assertEquals(ScanCategory.AlcoholGambling, decision.category)
-        assertEquals(0.97f, decision.confidence, 0.0001f)
-        assertEquals(DetectionScoring.reviewIdentity(model(alcohol = 0.97f)), decision.modelVersion)
+        assertEquals(0.995f, decision.confidence, 0.0001f)
+        assertEquals(DetectionScoring.reviewIdentity(model(alcohol = 0.995f)), decision.modelVersion)
         assertEquals(setOf(MediaCategory.Experimental, MediaCategory.People), FlagPolicy.categories(signals))
     }
 

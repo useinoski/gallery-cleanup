@@ -17,7 +17,7 @@ import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 
 /**
- * Alcohol and gambling scores from an EfficientNetV2-B2 feature model plus
+ * Alcohol and gambling scores from a TinyCLIP image embedding plus
  * two small heads trained on Open Images photos (see
  * `tools/alcohol-gambling/README.md`).
  *
@@ -25,7 +25,7 @@ import org.tensorflow.lite.Interpreter
  * Nightclub) and no beer, bottle, cocktail, or liquor label, so it missed
  * plain drink photos. This detector scores the whole photo instead.
  *
- * The whole photo is squashed to 260 x 260 (no crop), which is how the heads
+ * The whole photo is squashed to 224 x 224 (no crop), which is how the heads
  * were trained: a centre crop cut bottles off the edge of wide photos. The
  * interpreter runs on the CPU with XNNPACK (dynamic-range int8 weights do
  * not suit the GPU delegate). Calls are serialised by a lock.

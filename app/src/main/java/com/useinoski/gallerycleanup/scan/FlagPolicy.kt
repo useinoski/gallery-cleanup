@@ -103,15 +103,16 @@ internal object FlagPolicy {
     const val MONEY_WEIGHT = 0f
 
     /**
-     * Cutoffs for [AlcoholGamblingDetector] (EfficientNetV2-B2, heads v3),
-     * from 5-fold cross-validation on ~30,000 Open Images and synthetic
-     * photos (tools/alcohol-gambling). Alcohol at 0.94 caught 88% of 6,100
-     * drink photos and fired on 0.5% of 9,000 selfie, coffee, flower, food,
-     * and night photos. Gambling at 0.94 caught 46% of 268 card, casino, and
-     * slot machine photos and fired on 0.2% of the look-alikes.
+     * Cutoffs for [AlcoholGamblingDetector] (TinyCLIP ViT-40M/32, heads v5),
+     * from 5-fold cross-validation on ~34,500 Open Images and synthetic
+     * photos (tools/alcohol-gambling). Alcohol at 0.98 caught 84% of 6,100
+     * drink photos and fired on 0.5% of the photos without drinks (the
+     * EfficientNetV2-B2 model caught 79% at that rate). Gambling at 0.99
+     * caught 50% of 268 card, casino, and slot machine photos and fired on
+     * 0.15% of the rest.
      */
-    const val MODEL_ALCOHOL_THRESHOLD = 0.94f
-    const val MODEL_GAMBLING_THRESHOLD = 0.94f
+    const val MODEL_ALCOHOL_THRESHOLD = 0.98f
+    const val MODEL_GAMBLING_THRESHOLD = 0.99f
 
     /**
      * Bump when a change here or a new detector should reach photos that are
@@ -121,8 +122,9 @@ internal object FlagPolicy {
      * v3: retrained heads and a 0.90 alcohol cutoff (fewer selfies and coffee).
      * v4: EfficientNetV2-B2 feature model.
      * v5: alcohol head retrained with 4,500 people photos (fewer selfies).
+     * v6: TinyCLIP feature model (fewer pools, vans, and building sites).
      */
-    const val PHOTO_RULES_VERSION = 5
+    const val PHOTO_RULES_VERSION = 6
 
     /**
      * Anime probability at or above this lists the photo under Anime.

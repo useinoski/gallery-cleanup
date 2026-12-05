@@ -118,3 +118,39 @@ recall.
 A56 photos (alcohol score, these photos were not trained on): selfies 0.48
 and 0.58, the lesson poster 0.07, the espresso in a shot glass 0.98 and 1.00
 (still flagged; it looks like a shot of liquor).
+
+## v5: TinyCLIP (2026-12-05)
+
+The A56 retest of v4 still flagged a pool, a shop shelf of soft drinks, a
+builder's van and a worker on the grass (the last two through the gambling
+head). An ImageNet classifier's features know objects, not "is this
+alcohol", so the heads were tried on CLIP image embeddings instead.
+TinyCLIP (Microsoft, MIT licence; checkpoints from GitHub releases at
+wkcn/TinyCLIP-model-zoo) was the only small CLIP the cloud could download.
+`tinyclip_models.py` loads the checkpoints into open_clip,
+`tinyclip_embed.py` embeds all training photos, and `tinyclip_compare.py`
+compares heads at the same false-alarm rate on photos without drinks:
+
+| Features | Alcohol caught at 0.5% FA | at 0.9% FA | Gambling caught at 0.5% FA |
+|---|---|---|---|
+| EfficientNetV2-B2 (v4) | 79% | 88% | 49% |
+| TinyCLIP ViT-8M/16 (YFCC) | 81% | 90% | 48% |
+| TinyCLIP ViT-40M/32 (LAION-400M) | 84% | 92% | 63% |
+
+`tinyclip_export.py` exports the 40M image encoder (CLIP normalisation and
+L2-normalisation inside, NHWC RGB 0..255 in, exact GELU swapped for the tanh
+form because Erf needs Flex ops), then
+`onnx2tf -i tinyclip_40m.onnx -kat image -tb tf_converter -odrqt` writes a
+40.8 MB dynamic-range int8 LiteRT file (cosine to PyTorch: min 0.988, mean
+0.995 on the user photos). `feats_clip.py` re-embeds everything with that
+file and `final5.py 1 0.98 0.99` trains the heads (people photos weight 6
+for alcohol, 1 for gambling).
+
+| Head | Cutoff | Caught | Photos without drinks | Look-alikes | People (old / new set) |
+|---|---|---|---|---|---|
+| Alcohol v5 | 0.98 | 84.1% (beer 87, wine 86, cocktails 84, whisky 67) | 0.5% | 0.2% | 1.1% / 0.3% |
+| Gambling v5 | 0.99 | 50.0% | 0.15% | 0.1% | 0.2% / 0.3% |
+
+On the 17 A56 photos without alcohol that earlier versions flagged, v5
+flags 3 (the shop shelf 0.99, a coffee in a glass mug 0.99, one espresso
+shot 0.99); v4 flagged 7. Whisky and line-up score 1.00.
