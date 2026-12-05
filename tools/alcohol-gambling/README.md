@@ -47,3 +47,25 @@ On the A56, ML Kit's alcohol labels flagged two text pictures. 300 synthetic
 chat screenshots, text cards and documents all scored below 0.15 on the
 alcohol head (cutoff 0.80) and below 0.02 on gambling, so the app no longer
 uses ML Kit's alcohol labels. Its Casino label still counts.
+
+## Heads v2 (2026-12-05)
+
+On the A56, v1 at 0.80 flagged a selfie, a friend eating in the dark, a
+flower, coffee, a friend's photo and a text with a burning-heart emoji.
+v2 adds 9,000 Open Images photos of selfies, faces, coffee, tea, flowers,
+food, dinners, night scenes, text, hearts and candles (`select4.py`), 3,500
+more drink photos (`select5.py`) and 900 synthetic chat screenshots, text
+cards and documents with colour emoji (`synthgen.py`). Features now use the
+phone's resize (`feats_dev.py`: 640 px, then bilinear halving). The look-alike
+photos and synthetic images count 3x (`train3.py 0.03 3`, `final2.py`).
+
+| Head | Cutoff | Caught | Selfie/coffee/flower/food/night set | Unrelated | Synthetic text |
+|---|---|---|---|---|---|
+| Alcohol v1 | 0.80 | | 1.1% | 0.6% | 0% |
+| Alcohol v2 | 0.90 | 87.5% of 6,100 | 0.8% | 0.5% | 0% |
+| Gambling v2 | 0.95 | 39.6% of 268 | 0.3% | 0.4% | 0% |
+
+The A56 photos score 0.98 and 0.93 with v2. About a third of the remaining
+look-alike hits show real beer, wine or cocktails that the dataset did not
+label. A small MLP head was no better than the logistic one: the frozen
+ImageNet features are the limit.

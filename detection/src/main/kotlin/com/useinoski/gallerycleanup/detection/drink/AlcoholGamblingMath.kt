@@ -18,14 +18,14 @@ import kotlin.math.exp
  */
 internal object AlcoholGamblingVersions {
     const val ID = "tahir-alcohol-gambling"
-    const val MODEL_VERSION = "effnet-lite2-int8-openimages-heads-v1-squash260"
+    const val MODEL_VERSION = "effnet-lite2-int8-openimages-heads-v2-squash260"
 
     const val MODEL_ASSET = "alcohol_gambling_effnet_lite2_int8.tflite"
     const val MODEL_SHA256 = "2d2e3926ebef149e1f79476dd136a624e19e43d66e8e0a4374a7b637407b6567"
     const val MODEL_BYTE_SIZE = 7_165_461L
 
     const val HEADS_ASSET = "alcohol_gambling_heads.bin"
-    const val HEADS_SHA256 = "a5919875857cf532e9c6f4ac0b9e9e58565276787272bed36c3fa3953af5bab6"
+    const val HEADS_SHA256 = "5a5488dce4af9cec425865731cb40ac9ead9fbe9b692229f3338c226fc12de3d"
 
     const val INPUT_SIZE = 260
     const val FEATURES = 1280

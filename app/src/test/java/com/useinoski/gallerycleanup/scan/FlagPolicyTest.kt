@@ -19,12 +19,12 @@ class FlagPolicyTest {
         val signals = ImageSignals(
             labels = labels(alcohol = 0.3f),
             faces = faces(1f),
-            alcoholGambling = model(alcohol = 0.83f),
+            alcoholGambling = model(alcohol = 0.93f),
         )
         val decision = FlagPolicy.decide(signals)
         assertEquals(ScanCategory.AlcoholGambling, decision.category)
-        assertEquals(0.83f, decision.confidence, 0.0001f)
-        assertEquals(DetectionScoring.reviewIdentity(model(alcohol = 0.83f)), decision.modelVersion)
+        assertEquals(0.93f, decision.confidence, 0.0001f)
+        assertEquals(DetectionScoring.reviewIdentity(model(alcohol = 0.93f)), decision.modelVersion)
         assertEquals(setOf(MediaCategory.Experimental, MediaCategory.People), FlagPolicy.categories(signals))
     }
 
@@ -38,8 +38,8 @@ class FlagPolicyTest {
         )
         assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(belowAlcohol).category)
 
-        // 0.9 gambling is above the alcohol cutoff but below the gambling one.
-        val weakGambling = ImageSignals(alcoholGambling = model(gambling = 0.9f))
+        // 0.92 gambling is above the alcohol cutoff but below the gambling one.
+        val weakGambling = ImageSignals(alcoholGambling = model(gambling = 0.92f))
         assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(weakGambling).category)
         assertTrue(FlagPolicy.categories(weakGambling).isEmpty())
 
