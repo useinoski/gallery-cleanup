@@ -72,9 +72,11 @@ internal data class FlagDecision(
  *
  * AlcoholGambling has two sources. The alcohol/gambling model
  * ([AlcoholGamblingDetector]) matches at [MODEL_ALCOHOL_THRESHOLD] or
- * [MODEL_GAMBLING_THRESHOLD]. The ML Kit labeler still matches when Alcohol,
- * Wine, Bar, Nightclub, or Casino is at or above [LABEL_THRESHOLD]. Either one
- * is enough; the model wins the stored row when both match. Money is ignored ([MONEY_WEIGHT] is 0) so a receipt is not
+ * [MODEL_GAMBLING_THRESHOLD]. The ML Kit labeler now only adds Casino at or
+ * above [LABEL_THRESHOLD], because the model's gambling head is weak. Its
+ * alcohol labels (Alcohol, Wine, Bar, Nightclub) are no longer used: on the
+ * A56 they flagged text screenshots, and the model scores those near 0.
+ * The model wins the stored row when both match. Money is ignored ([MONEY_WEIGHT] is 0) so a receipt is not
  * gambling. A face count at or above 1 is People, which is the manual-review
  * route the face detector describes. Screenshot and chat-image paths and
  * meme scores have no effect on the review decision.
@@ -99,7 +101,7 @@ internal object FlagPolicy {
      * Bump when a change here or a new detector should reach photos that are
      * already stored (clean or People rows keep a version that does not
      * change). [NudityRescore] rescans every pending photo once after a bump.
-     * v2: the alcohol/gambling model.
+     * v2: the alcohol/gambling model; ML Kit alcohol labels dropped.
      */
     const val PHOTO_RULES_VERSION = 2
     private const val FACE_THRESHOLD = 1f
@@ -194,7 +196,7 @@ internal object FlagPolicy {
 
     /**
      * The detector result that matched AlcoholGambling and its score, or null.
-     * The model is checked first, then the ML Kit labels.
+     * The model is checked first, then the ML Kit Casino label.
      */
     private fun alcoholOrGambling(signals: ImageSignals): Pair<DetectionResult, Float>? {
         val model = signals.alcoholGambling
@@ -213,11 +215,8 @@ internal object FlagPolicy {
             }
         }
         val labels = signals.labels ?: return null
-        val alcohol = labels.scores[LabelCategories.ALCOHOL] ?: 0f
         val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
-        if (DetectionScoring.exceeds(alcohol, LABEL_THRESHOLD) || DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)) {
-            return labels to max(alcohol, gambling)
-        }
+        if (DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)) return labels to gambling
         return null
     }
 }

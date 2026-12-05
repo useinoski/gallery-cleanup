@@ -50,14 +50,22 @@ class FlagPolicyTest {
     }
 
     @Test
-    fun theLabelerStillFlagsWhenTheModelDoesNot() {
+    fun theCasinoLabelStillFlagsWhenTheModelDoesNot() {
         val signals = ImageSignals(
-            labels = labels(alcohol = 0.75f),
-            alcoholGambling = model(alcohol = 0.2f),
+            labels = labels(gambling = 0.75f),
+            alcoholGambling = model(gambling = 0.2f),
         )
         val decision = FlagPolicy.decide(signals)
         assertEquals(ScanCategory.AlcoholGambling, decision.category)
-        assertEquals(DetectionScoring.reviewIdentity(labels(alcohol = 0.75f)), decision.modelVersion)
+        assertEquals(DetectionScoring.reviewIdentity(labels(gambling = 0.75f)), decision.modelVersion)
+    }
+
+    @Test
+    fun mlKitAlcoholLabelsNoLongerFlag() {
+        // On the A56 these labels fired on text screenshots.
+        val signals = ImageSignals(labels = labels(alcohol = 0.99f), alcoholGambling = model(alcohol = 0.05f))
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(signals).category)
+        assertTrue(FlagPolicy.categories(signals).isEmpty())
     }
 
     @Test
@@ -92,10 +100,10 @@ class FlagPolicyTest {
     @Test
     fun alcoholBeatsPeopleAndMoneyAloneDoesNot() {
         val alcohol = FlagPolicy.decide(
-            ImageSignals(labels = labels(alcohol = FlagPolicy.LABEL_THRESHOLD), faces = faces(3f)),
+            ImageSignals(alcoholGambling = model(alcohol = FlagPolicy.MODEL_ALCOHOL_THRESHOLD), faces = faces(3f)),
         )
         assertEquals(ScanCategory.AlcoholGambling, alcohol.category)
-        assertEquals(FlagPolicy.LABEL_THRESHOLD, alcohol.confidence, 0.0001f)
+        assertEquals(FlagPolicy.MODEL_ALCOHOL_THRESHOLD, alcohol.confidence, 0.0001f)
 
         val receipt = FlagPolicy.decide(ImageSignals(labels = labels(money = 0.99f)))
         assertEquals(ScanCategory.Unflagged, receipt.category)
@@ -136,7 +144,7 @@ class FlagPolicyTest {
         val atThresholds = ImageSignals(
             nsfw = nsfw(FlagPolicy.SENSITIVE_NSFW),
             faces = faces(1f),
-            labels = labels(alcohol = FlagPolicy.LABEL_THRESHOLD, meme = FlagPolicy.LABEL_THRESHOLD),
+            labels = labels(gambling = FlagPolicy.LABEL_THRESHOLD, meme = FlagPolicy.LABEL_THRESHOLD),
         )
         assertEquals(
             setOf(MediaCategory.Sensitive, MediaCategory.People, MediaCategory.Experimental),

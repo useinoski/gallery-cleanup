@@ -40,3 +40,10 @@ The two photos from the A56 that the ML Kit labeler missed score 0.99
 
 Gambling has few training photos, so its cutoff is strict and it misses most
 card and casino photos. The ML Kit Casino label still runs alongside it.
+
+## Text screenshots
+
+On the A56, ML Kit's alcohol labels flagged two text pictures. 300 synthetic
+chat screenshots, text cards and documents all scored below 0.15 on the
+alcohol head (cutoff 0.80) and below 0.02 on gambling, so the app no longer
+uses ML Kit's alcohol labels. Its Casino label still counts.

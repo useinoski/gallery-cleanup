@@ -33,9 +33,8 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    Terms: https://developers.google.com/ml-kit/terms
    Artifact: com.google.mlkit:image-labeling:17.0.9
 
-   The base model is packaged in the app. v1 maps its labels onto alcohol
-   (Alcohol, Wine, Bar, Nightclub), gambling (Casino, with Money kept as a
-   separate weak signal), and an optional meme hint (Screenshot, Comics, Poster).
+   The base model is packaged in the app. Its Casino label adds to the
+   gambling check. Alcohol is decided by the EfficientNet-Lite2 model below.
 
 4. LiteRT
    License: Apache License 2.0
