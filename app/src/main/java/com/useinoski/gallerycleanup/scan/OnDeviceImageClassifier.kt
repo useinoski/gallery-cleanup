@@ -74,6 +74,8 @@ internal class OnDeviceImageClassifier(
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },
                 anime = animeResult,
                 text = textResult,
+                cameraFolder = FlagPolicy.isCameraFolder(item.path),
+                flatShare = flatShare(item, bitmap),
             )
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
@@ -101,7 +103,16 @@ internal class OnDeviceImageClassifier(
         } finally {
             for (frame in frames) if (!frame.isRecycled) frame.recycle()
         }
-        return VideoFrames.merge(scored)
+        return VideoFrames.merge(scored).copy(cameraFolder = FlagPolicy.isCameraFolder(item.path))
+    }
+
+    private fun flatShare(item: MediaItem, bitmap: Bitmap): Float? = try {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        FlatColor.share(pixels)
+    } catch (error: RuntimeException) {
+        Log.w(TAG, "flat colour check failed for ${item.id}", error)
+        null
     }
 
     /** Versions this classifier writes, plus the rule names and [FlagPolicy.NONE]. */

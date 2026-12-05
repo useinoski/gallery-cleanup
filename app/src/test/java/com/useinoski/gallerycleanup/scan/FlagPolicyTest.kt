@@ -114,8 +114,9 @@ class FlagPolicyTest {
 
     @Test
     fun animeIsItsOwnListAndDoesNotChangeTheReviewRow() {
-        val drawing = ImageSignals(anime = anime(FlagPolicy.ANIME_WITH_FACE_THRESHOLD), faces = faces(1f))
-        assertEquals(setOf(MediaCategory.Anime, MediaCategory.People), FlagPolicy.categories(drawing))
+        // ML Kit found a face in the drawing: it is listed under Anime only, not People.
+        val drawing = ImageSignals(anime = anime(0.99f), faces = faces(1f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
         // Anime has no stored bucket, so the face still decides the row.
         assertEquals(ScanCategory.People, FlagPolicy.decide(drawing).category)
 
@@ -132,11 +133,26 @@ class FlagPolicyTest {
     }
 
     @Test
-    fun aRealFaceNeedsANearlyCertainAnimeScore() {
-        val editedSelfie = ImageSignals(anime = anime(0.98f), faces = faces(1f))
-        assertEquals(setOf(MediaCategory.People), FlagPolicy.categories(editedSelfie))
-        val drawingWithoutFace = ImageSignals(anime = anime(0.98f), faces = faces(0f))
-        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawingWithoutFace))
+    fun cameraFolderPhotosAreNeverAnime() {
+        val selfie = ImageSignals(anime = anime(0.99f), faces = faces(1f), cameraFolder = true)
+        assertEquals(setOf(MediaCategory.People), FlagPolicy.categories(selfie))
+        val hand = ImageSignals(anime = anime(0.99f), faces = faces(0f), cameraFolder = true)
+        assertTrue(FlagPolicy.categories(hand).isEmpty())
+
+        assertTrue(FlagPolicy.isCameraFolder("DCIM/Camera/20261205_120000.jpg"))
+        assertTrue(FlagPolicy.isCameraFolder("dcim/camera/x.jpg"))
+        assertTrue(!FlagPolicy.isCameraFolder("Pictures/Screenshots/x.jpg"))
+        assertTrue(!FlagPolicy.isCameraFolder("Download/DCIM/Camera/x.jpg"))
+        assertTrue(!FlagPolicy.isCameraFolder("DCIM/CameraStuff/x.jpg"))
+        assertTrue(!FlagPolicy.isCameraFolder(null))
+    }
+
+    @Test
+    fun oneColourPicturesStayOutOfAnime() {
+        val darkText = ImageSignals(anime = anime(0.98f), flatShare = FlagPolicy.FLAT_COLOR_LIMIT)
+        assertTrue(FlagPolicy.categories(darkText).isEmpty())
+        val drawing = ImageSignals(anime = anime(0.98f), flatShare = Math.nextDown(FlagPolicy.FLAT_COLOR_LIMIT))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
     }
 
     @Test
