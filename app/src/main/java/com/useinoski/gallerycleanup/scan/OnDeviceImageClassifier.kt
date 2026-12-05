@@ -8,6 +8,7 @@ import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.detection.text.TextAmountDetector
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaType
 import kotlinx.coroutines.CancellationException
@@ -52,6 +53,7 @@ internal class OnDeviceImageClassifier(
         maxLongSidePx = maxLongSidePx,
     )
     private val anime = AnimeStyleDetector(appContext)
+    private val text = TextAmountDetector(appContext)
 
     suspend fun classify(item: MediaItem): ImageSignals {
         if (item.type == MediaType.Video) return classifyVideo(item)
@@ -59,11 +61,21 @@ internal class OnDeviceImageClassifier(
         // The observer's semaphore is held across this call, so two images at most.
         val bitmap = withContext(Dispatchers.IO) { decoder.decode(item.uri) }
         try {
+            val animeResult = runDetector("anime", item, bitmap) { anime.classify(bitmap) }
+            // Text recognition is the slowest check, so it only runs on anime candidates.
+            val textResult = if (FlagPolicy.needsTextCheck(animeResult)) {
+                runDetector("text", item, bitmap) { text.classify(bitmap) }
+            } else {
+                null
+            }
             return ImageSignals(
                 nsfw = runDetector("nsfw", item, bitmap) { nsfw.classify(bitmap) },
                 faces = runDetector("faces", item, bitmap) { faces.classify(bitmap) },
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },
-                anime = runDetector("anime", item, bitmap) { anime.classify(bitmap) },
+                anime = animeResult,
+                text = textResult,
+                cameraFolder = FlagPolicy.isCameraFolder(item.path),
+                flatShare = flatShare(item, bitmap),
             )
         } finally {
             if (!bitmap.isRecycled) bitmap.recycle()
@@ -91,7 +103,16 @@ internal class OnDeviceImageClassifier(
         } finally {
             for (frame in frames) if (!frame.isRecycled) frame.recycle()
         }
-        return VideoFrames.merge(scored)
+        return VideoFrames.merge(scored).copy(cameraFolder = FlagPolicy.isCameraFolder(item.path))
+    }
+
+    private fun flatShare(item: MediaItem, bitmap: Bitmap): Float? = try {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        FlatColor.share(pixels)
+    } catch (error: RuntimeException) {
+        Log.w(TAG, "flat colour check failed for ${item.id}", error)
+        null
     }
 
     /** Versions this classifier writes, plus the rule names and [FlagPolicy.NONE]. */
@@ -109,7 +130,11 @@ internal class OnDeviceImageClassifier(
                 try {
                     labels.close()
                 } finally {
-                    anime.close()
+                    try {
+                        anime.close()
+                    } finally {
+                        text.close()
+                    }
                 }
             }
         }

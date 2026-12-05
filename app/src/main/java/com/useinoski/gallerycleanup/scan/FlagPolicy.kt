@@ -7,6 +7,7 @@ import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.detection.text.TextAmount
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import kotlin.math.max
@@ -35,6 +36,12 @@ internal data class ImageSignals(
     val faces: DetectionResult? = null,
     val labels: DetectionResult? = null,
     val anime: DetectionResult? = null,
+    /** Only measured when [anime] passed [FlagPolicy.ANIME_THRESHOLD]; null otherwise or on failure. */
+    val text: DetectionResult? = null,
+    /** True when the item sits in the phone's own camera folder ([FlagPolicy.isCameraFolder]). */
+    val cameraFolder: Boolean = false,
+    /** Share of pixels in the most common colour ([FlatColor.share]); null for videos or on failure. */
+    val flatShare: Float? = null,
 )
 
 /**
@@ -77,8 +84,8 @@ internal data class FlagDecision(
  * Anime is a list of its own ([MediaCategory.Anime]) from [categories] only.
  * It has no [ScanCategory], so [decide] ignores it: a drawing that matched
  * nothing else is stored as Unflagged and still listed under Anime through
- * its `item_category` row. The cutoff is [ANIME_THRESHOLD], and a picture
- * ML Kit sees as a screen or text ([SCREEN_THRESHOLD]) is left out.
+ * its `item_category` row. See [isAnime] for the cutoffs and the filters
+ * that keep screenshots, text images, and edited photos of people out.
  */
 internal object FlagPolicy {
     const val SENSITIVE_NSFW = 0.85f
@@ -88,12 +95,38 @@ internal object FlagPolicy {
 
     /**
      * Anime probability at or above this lists the photo under Anime.
-     * Higher than an even split on purpose: the model is sure of most
-     * pictures (scores near 0 or 1), and a borderline score is more often a
-     * filtered selfie or a game screenshot than a drawing. Tune it from
-     * real phones, like the nudity cutoffs.
+     * Real anime drawings score near 1. Designed graphics (posters, Arabic
+     * event flyers, magazine covers, 3D renders) and many western cartoons
+     * land between 0.85 and 0.97, and their text is often in a script the
+     * text check cannot read. Six such flyers from the A56 (2026-12-05)
+     * scored 0.87 to 0.97 here, so 0.97 leaves them out.
      */
-    const val ANIME_THRESHOLD = 0.80f
+    const val ANIME_THRESHOLD = 0.97f
+
+    /**
+     * A picture with this share of its pixels in one colour or more is a
+     * text image or a screenshot (a page, a chat bubble, a dark-mode answer),
+     * not a drawing. Works for any script, unlike the text reader, which only
+     * reads Latin letters. On Open Images this removed 1 in 15 anime pictures.
+     */
+    const val FLAT_COLOR_LIMIT = 0.75f
+
+    /**
+     * Pictures in the phone's camera folder were taken with the camera, so
+     * they are never Anime. This keeps out real photos and selfies edited
+     * with the phone's own editor, which the anime model can score high.
+     */
+    private val CAMERA_FOLDERS = listOf("dcim/camera/")
+
+    /**
+     * Text covering this share of the picture or more keeps it out of Anime.
+     * A chat screenshot or a quote image is mostly text; a drawing with a
+     * caption or a speech bubble is not.
+     */
+    const val TEXT_AREA_LIMIT = 0.10f
+
+    /** This many letters and digits or more also keeps a picture out of Anime. */
+    const val TEXT_CHARS_LIMIT = 60f
 
     /**
      * A picture whose ML Kit screen-or-paper score ([LabelCategories.SCREEN])
@@ -110,8 +143,12 @@ internal object FlagPolicy {
      * Bump when the anime rule changes (cutoffs, the screen filter), so
      * [AnimeRescan] checks every photo once more.
      * v2: screens and text images are left out.
+     * v3: cutoff 0.95, 0.99 with a real face, text measured by ML Kit OCR.
+     * v4: cutoff 0.90, no face rule, camera folder and one-colour pictures
+     * left out, an Anime picture is no longer also listed under People.
+     * v5: cutoff 0.97 (posters and flyers scored 0.87 to 0.97).
      */
-    const val ANIME_RULES_VERSION = 2
+    const val ANIME_RULES_VERSION = 5
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -193,14 +230,12 @@ internal object FlagPolicy {
             if (matchesAlcoholOrGambling(alcohol, gambling)) add(MediaCategory.Experimental)
         }
 
+        // ML Kit sometimes finds a face in a drawing; an Anime picture is not a person.
+        val anime = isAnime(signals)
         val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
-        if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
+        if (!anime && DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
 
-        val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f
-        val screen = signals.labels?.scores?.get(LabelCategories.SCREEN) ?: 0f
-        if (DetectionScoring.exceeds(anime, ANIME_THRESHOLD) && !DetectionScoring.exceeds(screen, SCREEN_THRESHOLD)) {
-            add(MediaCategory.Anime)
-        }
+        if (anime) add(MediaCategory.Anime)
     }
 
     /**
@@ -227,6 +262,38 @@ internal object FlagPolicy {
     fun videoCategories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> {
         val matched = categories(signals.copy(faces = null), nudity)
         return if (matched.isEmpty()) matched else matched + MediaCategory.Videos
+    }
+
+    /** True when the classifier should run the text check: the anime score alone qualifies. */
+    fun needsTextCheck(anime: DetectionResult?): Boolean =
+        DetectionScoring.exceeds(anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f, ANIME_THRESHOLD)
+
+    /**
+     * Anime when the anime score reaches [ANIME_THRESHOLD], the item is not in
+     * the camera folder, less than [FLAT_COLOR_LIMIT] of it is one colour,
+     * ML Kit does not see a screen or a page ([SCREEN_THRESHOLD]), and the
+     * text check found less than [TEXT_AREA_LIMIT] of text and fewer than
+     * [TEXT_CHARS_LIMIT] letters. A missing text or colour result (not run,
+     * or failed) does not block Anime.
+     */
+    fun isAnime(signals: ImageSignals): Boolean {
+        val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: return false
+        if (!DetectionScoring.exceeds(anime, ANIME_THRESHOLD)) return false
+        if (signals.cameraFolder) return false
+        val flat = signals.flatShare ?: 0f
+        if (DetectionScoring.exceeds(flat, FLAT_COLOR_LIMIT)) return false
+        val screen = signals.labels?.scores?.get(LabelCategories.SCREEN) ?: 0f
+        if (DetectionScoring.exceeds(screen, SCREEN_THRESHOLD)) return false
+        val text = signals.text?.scores ?: return true
+        val area = text[TextAmount.TEXT_AREA] ?: 0f
+        val chars = text[TextAmount.TEXT_CHARS] ?: 0f
+        return !DetectionScoring.exceeds(area, TEXT_AREA_LIMIT) && !DetectionScoring.exceeds(chars, TEXT_CHARS_LIMIT)
+    }
+
+    /** True for a MediaStore relative path inside the camera folder, such as `DCIM/Camera/x.jpg`. */
+    fun isCameraFolder(path: String?): Boolean {
+        val lower = path?.trim()?.trimStart('/')?.lowercase() ?: return false
+        return CAMERA_FOLDERS.any { lower.startsWith(it) }
     }
 
     private fun matchesAlcoholOrGambling(alcohol: Float, gambling: Float): Boolean =
