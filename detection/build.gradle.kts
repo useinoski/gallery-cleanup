@@ -34,6 +34,9 @@ dependencies {
     // local dynamite module (MODULE_VERSION 10000) instead of downloading.
     implementation(libs.mlkit.face.detection)
     implementation(libs.mlkit.image.labeling)
+    // Bundled Latin text recognition (model in the APK, about 4 MB per ABI).
+    // Used only to keep text-heavy pictures out of the Anime list.
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

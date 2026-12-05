@@ -6,6 +6,7 @@ import com.useinoski.gallerycleanup.detection.DetectionScoring
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.detection.text.TextAmount
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import org.junit.Assert.assertEquals
@@ -113,7 +114,7 @@ class FlagPolicyTest {
 
     @Test
     fun animeIsItsOwnListAndDoesNotChangeTheReviewRow() {
-        val drawing = ImageSignals(anime = anime(FlagPolicy.ANIME_THRESHOLD), faces = faces(1f))
+        val drawing = ImageSignals(anime = anime(FlagPolicy.ANIME_WITH_FACE_THRESHOLD), faces = faces(1f))
         assertEquals(setOf(MediaCategory.Anime, MediaCategory.People), FlagPolicy.categories(drawing))
         // Anime has no stored bucket, so the face still decides the row.
         assertEquals(ScanCategory.People, FlagPolicy.decide(drawing).category)
@@ -128,6 +129,32 @@ class FlagPolicyTest {
         val nudeDrawing = ImageSignals(nsfw = nsfw(0.95f), anime = anime(0.95f))
         assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Anime), FlagPolicy.categories(nudeDrawing))
         assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(nudeDrawing).category)
+    }
+
+    @Test
+    fun aRealFaceNeedsANearlyCertainAnimeScore() {
+        val editedSelfie = ImageSignals(anime = anime(0.98f), faces = faces(1f))
+        assertEquals(setOf(MediaCategory.People), FlagPolicy.categories(editedSelfie))
+        val drawingWithoutFace = ImageSignals(anime = anime(0.98f), faces = faces(0f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawingWithoutFace))
+    }
+
+    @Test
+    fun textHeavyPicturesStayOutOfAnime() {
+        assertTrue(FlagPolicy.needsTextCheck(anime(FlagPolicy.ANIME_THRESHOLD)))
+        assertTrue(!FlagPolicy.needsTextCheck(anime(Math.nextDown(FlagPolicy.ANIME_THRESHOLD))))
+        assertTrue(!FlagPolicy.needsTextCheck(null))
+
+        val chat = ImageSignals(anime = anime(0.99f), text = text(area = 0.30f, chars = 400f))
+        assertTrue(FlagPolicy.categories(chat).isEmpty())
+        val quote = ImageSignals(anime = anime(0.99f), text = text(area = 0.05f, chars = FlagPolicy.TEXT_CHARS_LIMIT))
+        assertTrue(FlagPolicy.categories(quote).isEmpty())
+        val bigTitle = ImageSignals(anime = anime(0.99f), text = text(area = FlagPolicy.TEXT_AREA_LIMIT, chars = 10f))
+        assertTrue(FlagPolicy.categories(bigTitle).isEmpty())
+        val caption = ImageSignals(anime = anime(0.99f), text = text(area = 0.03f, chars = 12f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(caption))
+        // No text result (not run, or the check failed) does not block Anime.
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(ImageSignals(anime = anime(0.99f))))
     }
 
     @Test
@@ -201,6 +228,12 @@ class FlagPolicyTest {
     )
 
     private fun anime(score: Float) = animeResult(score)
+
+    private fun text(area: Float, chars: Float) = DetectionResult(
+        scores = mapOf(TextAmount.TEXT_AREA to area, TextAmount.TEXT_CHARS to chars),
+        detectorId = TextAmount.ID,
+        modelVersion = "text-v1",
+    )
 
     private fun faces(count: Float) = DetectionResult(
         scores = mapOf(FaceScanVersion.FACE_COUNT to count),
