@@ -101,10 +101,11 @@ internal object FlagPolicy {
      * (tools/alcohol-gambling). Alcohol at 0.90 caught 87% of 6,100 drink
      * photos and fired on 0.8% of 9,000 selfie, coffee, flower, food, and
      * night photos (v1 at 0.80 fired on 1.1% of the same set). Gambling at
-     * 0.95 caught 40% of 268 card, casino, and slot machine photos.
+     * 0.98 caught 30% of 268 card, casino, and slot machine photos; 0.95
+     * let a window with flowers and a supermarket photo through on the A56.
      */
     const val MODEL_ALCOHOL_THRESHOLD = 0.90f
-    const val MODEL_GAMBLING_THRESHOLD = 0.95f
+    const val MODEL_GAMBLING_THRESHOLD = 0.98f
 
     /**
      * Bump when a change here or a new detector should reach photos that are

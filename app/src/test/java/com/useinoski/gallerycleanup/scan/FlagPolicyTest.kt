@@ -38,8 +38,8 @@ class FlagPolicyTest {
         )
         assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(belowAlcohol).category)
 
-        // 0.92 gambling is above the alcohol cutoff but below the gambling one.
-        val weakGambling = ImageSignals(alcoholGambling = model(gambling = 0.92f))
+        // 0.95 gambling is above the alcohol cutoff but below the gambling one.
+        val weakGambling = ImageSignals(alcoholGambling = model(gambling = 0.95f))
         assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(weakGambling).category)
         assertTrue(FlagPolicy.categories(weakGambling).isEmpty())
 
