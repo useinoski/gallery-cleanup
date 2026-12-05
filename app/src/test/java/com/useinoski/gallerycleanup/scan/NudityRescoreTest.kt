@@ -65,4 +65,23 @@ class NudityRescoreTest {
             NudityRescore(settings).rescanVersions(pipeline),
         )
     }
+
+    @Test
+    fun aPhotoRulesBumpRescoresEveryPhotoOnceAndIsRecordedOnCompletion() = runTest {
+        val settings = MemoryReviewSettings(scoredPhotoRules = FlagPolicy.PHOTO_RULES_VERSION - 1)
+        val rescore = NudityRescore(settings)
+        assertEquals(setOf(FlagPolicy.AUDIO_RULE), rescore.rescanVersions(pipeline))
+        assertEquals(FlagPolicy.BALANCED, rescore.thresholds)
+
+        val cancelled = InMemoryScanStore()
+        cancelled.saveRun(cancelled.readRun().copy(phase = ScanPhase.Cancelled))
+        rescore.afterRescan(cancelled)
+        assertEquals(FlagPolicy.PHOTO_RULES_VERSION - 1, settings.scoredPhotoRulesVersion())
+
+        val runs = InMemoryScanStore()
+        runs.saveRun(runs.readRun().copy(phase = ScanPhase.Completed))
+        rescore.afterRescan(runs)
+        assertEquals(FlagPolicy.PHOTO_RULES_VERSION, settings.scoredPhotoRulesVersion())
+        assertEquals(pipeline, NudityRescore(settings).rescanVersions(pipeline))
+    }
 }

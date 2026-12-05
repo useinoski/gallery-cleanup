@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.scan
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.DetectionScoring
+import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
@@ -14,6 +15,68 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FlagPolicyTest {
+    @Test
+    fun theAlcoholModelFlagsADrinkTheLabelerMissed() {
+        val signals = ImageSignals(
+            labels = labels(alcohol = 0.3f),
+            faces = faces(1f),
+            alcoholGambling = model(alcohol = 0.995f),
+        )
+        val decision = FlagPolicy.decide(signals)
+        assertEquals(ScanCategory.AlcoholGambling, decision.category)
+        assertEquals(0.995f, decision.confidence, 0.0001f)
+        assertEquals(DetectionScoring.reviewIdentity(model(alcohol = 0.995f)), decision.modelVersion)
+        assertEquals(setOf(MediaCategory.Experimental, MediaCategory.People), FlagPolicy.categories(signals))
+    }
+
+    @Test
+    fun theModelCutoffsAreInclusiveAndSeparate() {
+        val atAlcohol = ImageSignals(alcoholGambling = model(alcohol = FlagPolicy.MODEL_ALCOHOL_THRESHOLD))
+        assertEquals(ScanCategory.AlcoholGambling, FlagPolicy.decide(atAlcohol).category)
+
+        val belowAlcohol = ImageSignals(
+            alcoholGambling = model(alcohol = Math.nextDown(FlagPolicy.MODEL_ALCOHOL_THRESHOLD)),
+        )
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(belowAlcohol).category)
+
+        // A high alcohol-free gambling score just under its own cutoff does not flag.
+        val weakGambling = ImageSignals(
+            alcoholGambling = model(gambling = Math.nextDown(FlagPolicy.MODEL_GAMBLING_THRESHOLD)),
+        )
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(weakGambling).category)
+        assertTrue(FlagPolicy.categories(weakGambling).isEmpty())
+
+        val gambling = ImageSignals(alcoholGambling = model(gambling = FlagPolicy.MODEL_GAMBLING_THRESHOLD))
+        val decision = FlagPolicy.decide(gambling)
+        assertEquals(ScanCategory.AlcoholGambling, decision.category)
+        assertEquals(FlagPolicy.MODEL_GAMBLING_THRESHOLD, decision.confidence, 0.0001f)
+    }
+
+    @Test
+    fun theCasinoLabelStillFlagsWhenTheModelDoesNot() {
+        val signals = ImageSignals(
+            labels = labels(gambling = 0.75f),
+            alcoholGambling = model(gambling = 0.2f),
+        )
+        val decision = FlagPolicy.decide(signals)
+        assertEquals(ScanCategory.AlcoholGambling, decision.category)
+        assertEquals(DetectionScoring.reviewIdentity(labels(gambling = 0.75f)), decision.modelVersion)
+    }
+
+    @Test
+    fun mlKitAlcoholLabelsNoLongerFlag() {
+        // On the A56 these labels fired on text screenshots.
+        val signals = ImageSignals(labels = labels(alcohol = 0.99f), alcoholGambling = model(alcohol = 0.05f))
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(signals).category)
+        assertTrue(FlagPolicy.categories(signals).isEmpty())
+    }
+
+    @Test
+    fun nudityStillBeatsTheAlcoholModel() {
+        val decision = FlagPolicy.decide(ImageSignals(nsfw = nsfw(0.9f), alcoholGambling = model(alcohol = 0.99f)))
+        assertEquals(ScanCategory.Sensitive, decision.category)
+    }
+
     @Test
     fun nudityBeatsAFace() {
         val decision = FlagPolicy.decide(
@@ -40,10 +103,10 @@ class FlagPolicyTest {
     @Test
     fun alcoholBeatsPeopleAndMoneyAloneDoesNot() {
         val alcohol = FlagPolicy.decide(
-            ImageSignals(labels = labels(alcohol = FlagPolicy.LABEL_THRESHOLD), faces = faces(3f)),
+            ImageSignals(alcoholGambling = model(alcohol = FlagPolicy.MODEL_ALCOHOL_THRESHOLD), faces = faces(3f)),
         )
         assertEquals(ScanCategory.AlcoholGambling, alcohol.category)
-        assertEquals(FlagPolicy.LABEL_THRESHOLD, alcohol.confidence, 0.0001f)
+        assertEquals(FlagPolicy.MODEL_ALCOHOL_THRESHOLD, alcohol.confidence, 0.0001f)
 
         val receipt = FlagPolicy.decide(ImageSignals(labels = labels(money = 0.99f)))
         assertEquals(ScanCategory.Unflagged, receipt.category)
@@ -84,7 +147,7 @@ class FlagPolicyTest {
         val atThresholds = ImageSignals(
             nsfw = nsfw(FlagPolicy.SENSITIVE_NSFW),
             faces = faces(1f),
-            labels = labels(alcohol = FlagPolicy.LABEL_THRESHOLD, meme = FlagPolicy.LABEL_THRESHOLD),
+            labels = labels(gambling = FlagPolicy.LABEL_THRESHOLD, meme = FlagPolicy.LABEL_THRESHOLD),
         )
         assertEquals(
             setOf(MediaCategory.Sensitive, MediaCategory.People, MediaCategory.Experimental),
@@ -273,5 +336,14 @@ class FlagPolicyTest {
         ),
         detectorId = "mlkit-image-labels-v1",
         modelVersion = "labels-v1",
+    )
+
+    private fun model(alcohol: Float = 0f, gambling: Float = 0f) = DetectionResult(
+        scores = mapOf(
+            AlcoholGamblingDetector.ALCOHOL to alcohol,
+            AlcoholGamblingDetector.GAMBLING to gambling,
+        ),
+        detectorId = "tahir-alcohol-gambling",
+        modelVersion = "model-v1",
     )
 }

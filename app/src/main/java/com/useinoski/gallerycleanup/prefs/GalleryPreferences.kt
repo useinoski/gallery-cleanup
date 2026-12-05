@@ -91,6 +91,17 @@ class GalleryPreferences(
         prefs.edit().putString(KEY_NUDITY_SCORED, strictness.id).commit()
     }
 
+    /**
+     * Missing means the rows were scored before photo rules were versioned,
+     * which is version 1. A fresh install has no rows, so the one rescan
+     * that answer causes finds nothing to do.
+     */
+    override fun scoredPhotoRulesVersion(): Int = prefs.getInt(KEY_PHOTO_RULES_SCORED, 1)
+
+    override fun markPhotoRulesScored(version: Int) {
+        prefs.edit().putInt(KEY_PHOTO_RULES_SCORED, version).commit()
+    }
+
     /** Missing means the rows were scored before the anime check existed. */
     override fun scoredAnimeModel(): String? = prefs.getString(KEY_ANIME_SCORED, null)
 
@@ -106,6 +117,7 @@ class GalleryPreferences(
         const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
         const val KEY_NUDITY_STRICTNESS = "nudity_strictness"
         const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
+        const val KEY_PHOTO_RULES_SCORED = "photo_rules_scored"
         const val KEY_ANIME_SCORED = "anime_model_scored"
     }
 }

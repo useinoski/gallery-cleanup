@@ -33,18 +33,17 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    Terms: https://developers.google.com/ml-kit/terms
    Artifact: com.google.mlkit:image-labeling:17.0.9
 
-   The base model is packaged in the app. v1 maps its labels onto alcohol
-   (Alcohol, Wine, Bar, Nightclub), gambling (Casino, with Money kept as a
-   separate weak signal), and an optional meme hint (Screenshot, Comics, Poster).
+   The base model is packaged in the app. Its Casino label adds to the
+   gambling check. Alcohol is decided by the TinyCLIP model below.
 
 4. LiteRT
    License: Apache License 2.0
    Project: https://ai.google.dev/edge/litert
    Artifacts: com.google.ai.edge.litert:litert:1.4.2 and litert-gpu:1.4.2
 
-   On-device runtime for the Marqo model and the anime model, including the
-   GPU delegate and the NNAPI delegate. The CPU path uses XNNPACK, which is
-   part of the same runtime.
+   On-device runtime for the Marqo, anime, and TinyCLIP models,
+   including the GPU delegate and the NNAPI delegate. The CPU path uses
+   XNNPACK, which is part of the same runtime.
 
 5. deepghs anime_real_cls (mobilenetv3_v1.4_dist)
    License: OpenRAIL
@@ -64,7 +63,20 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    a flat graphic can score as anime. The app lists the picture for review
    and does not delete anything by itself.
 
-Apache License 2.0, for the Marqo weights and for LiteRT
+6. TinyCLIP ViT-40M/32 (LAION-400M)
+   License: MIT License
+   Source: https://github.com/microsoft/Cream/tree/main/TinyCLIP
+   Weights: https://github.com/wkcn/TinyCLIP-model-zoo/releases
+   File in this app: alcohol_gambling_tinyclip_vit40m_dynint8.tflite
+   SHA-256: da0dbb92687bb69fb08686038ae5096ea6192ab8c5bc370aa12ee26e5563589f
+
+   Modified: only the image encoder is kept, its GELU layers use the tanh
+   approximation, and it was converted to LiteRT with int8 weights. Tahir adds two small logistic heads
+   (alcohol_gambling_heads.bin) trained on photos from the Open Images
+   dataset (annotations CC BY 4.0, images CC BY 2.0) and on synthetic text
+   images. No training photo is included in the app.
+
+Apache License 2.0, for the Marqo weights and LiteRT
 ---------------------------------------------------------
 
 Apache License
@@ -318,3 +330,26 @@ CONTRIBUTION AGREEMENT
 By contributing to the BVLC/caffe repository through pull-request, comment,
 or otherwise, the contributor releases their content to the
 license and copyright terms herein.
+
+MIT License, for TinyCLIP
+---------------------------------------------------------
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

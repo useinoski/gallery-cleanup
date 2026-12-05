@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
+import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
@@ -16,9 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Runs the four on-device detectors (NSFW, faces, labels, anime) on one
- * upright, downscaled bitmap.
- * A video is scored from a few sampled frames instead (NSFW, labels, anime).
+ * Runs the five on-device detectors (NSFW, faces, labels, alcohol/gambling,
+ * anime) on one upright, downscaled bitmap.
+ * A video is scored from a few sampled frames instead (all but faces).
  *
  * The detectors are created once for the scan and reused across its batches.
  * Loading the LiteRT model on every batch would dominate the scan. Each
@@ -52,6 +53,7 @@ internal class OnDeviceImageClassifier(
         appContext,
         maxLongSidePx = maxLongSidePx,
     )
+    private val alcoholGambling = AlcoholGamblingDetector(appContext)
     private val anime = AnimeStyleDetector(appContext)
     private val text = TextAmountDetector(appContext)
 
@@ -72,6 +74,9 @@ internal class OnDeviceImageClassifier(
                 nsfw = runDetector("nsfw", item, bitmap) { nsfw.classify(bitmap) },
                 faces = runDetector("faces", item, bitmap) { faces.classify(bitmap) },
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },
+                alcoholGambling = runDetector("alcoholGambling", item, bitmap) {
+                    alcoholGambling.classify(bitmap)
+                },
                 anime = animeResult,
                 text = textResult,
                 cameraFolder = FlagPolicy.isCameraFolder(item.path),
@@ -96,6 +101,9 @@ internal class OnDeviceImageClassifier(
                 scored += ImageSignals(
                     nsfw = runDetector("nsfw", item, frame) { nsfw.classify(frame) },
                     labels = runDetector("labels", item, frame) { labels.classify(frame) },
+                    alcoholGambling = runDetector("alcoholGambling", item, frame) {
+                        alcoholGambling.classify(frame)
+                    },
                     anime = runDetector("anime", item, frame) { anime.classify(frame) },
                 )
                 frame.recycle()
@@ -116,7 +124,8 @@ internal class OnDeviceImageClassifier(
     }
 
     /** Versions this classifier writes, plus the rule names and [FlagPolicy.NONE]. */
-    fun currentModelVersions(): Set<String> = pipelineModelVersions(listOf(nsfw, faces, labels, anime))
+    fun currentModelVersions(): Set<String> =
+        pipelineModelVersions(listOf(nsfw, faces, labels, alcoholGambling, anime))
 
     override fun close() {
         // One close() throwing must not skip the others. The Marqo thread
@@ -131,9 +140,13 @@ internal class OnDeviceImageClassifier(
                     labels.close()
                 } finally {
                     try {
-                        anime.close()
+                        alcoholGambling.close()
                     } finally {
-                        text.close()
+                        try {
+                            anime.close()
+                        } finally {
+                            text.close()
+                        }
                     }
                 }
             }

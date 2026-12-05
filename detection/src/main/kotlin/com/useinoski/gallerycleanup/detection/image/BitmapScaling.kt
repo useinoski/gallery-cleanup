@@ -50,7 +50,8 @@ internal fun scaleCenterSquare(src: Bitmap, size: Int): OwnedBitmap {
  * Scales the whole picture to [size] x [size] without cropping, so a wide
  * photo is squeezed. The anime model was trained on exactly that (its
  * reference code resizes straight to the input size), and a center crop
- * would drop the edges of a wide drawing.
+ * would drop the edges of a wide drawing. The alcohol and gambling heads
+ * were trained the same way, so they share it.
  */
 @SuppressLint("UseKtx")
 internal fun scaleSquash(src: Bitmap, size: Int): OwnedBitmap {

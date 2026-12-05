@@ -37,7 +37,8 @@ object ThirdPartyNotices {
             name = "LiteRT",
             license = "Apache License 2.0",
             url = "https://ai.google.dev/edge/litert",
-            summary = "On-device runtime that executes the Marqo and anime models. Bundled in the app.",
+            summary = "On-device runtime that executes the Marqo, anime, and TinyCLIP models. " +
+                "Bundled in the app.",
         ),
         Component(
             name = "deepghs anime_real_cls (mobilenetv3_v1.4_dist)",
@@ -45,6 +46,13 @@ object ThirdPartyNotices {
             url = "https://huggingface.co/deepghs/anime_real_cls",
             summary = "On-device anime-or-real-photo classifier. Weights under OpenRAIL, " +
                 "shipped as an unmodified float32 LiteRT conversion.",
+        ),
+        Component(
+            name = "TinyCLIP ViT-40M/32 (LAION-400M)",
+            license = "MIT License",
+            url = "https://github.com/microsoft/Cream/tree/main/TinyCLIP",
+            summary = "On-device image model used as a feature extractor for the alcohol and " +
+                "gambling check. Image encoder only, converted to LiteRT with int8 weights.",
         ),
     )
 

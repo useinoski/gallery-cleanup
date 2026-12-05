@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.settings
 
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.scan.FlagPolicy
 
 /**
  * What the settings screen changes.
@@ -23,6 +24,10 @@ interface ReviewSettingsStore {
 
     fun scoredNudityStrictness(): NudityStrictness
     fun markNudityStrictnessScored(strictness: NudityStrictness)
+
+    /** The photo rules version the stored rows were scored with. See FlagPolicy.PHOTO_RULES_VERSION. */
+    fun scoredPhotoRulesVersion(): Int
+    fun markPhotoRulesScored(version: Int)
 }
 
 /** Nothing persisted. For previews and for callers that have no preferences. */
@@ -30,6 +35,7 @@ class MemoryReviewSettings(
     hidden: Set<MediaCategory> = emptySet(),
     private var strictness: NudityStrictness = NudityStrictness.DEFAULT,
     private var scored: NudityStrictness = NudityStrictness.DEFAULT,
+    private var scoredPhotoRules: Int = FlagPolicy.PHOTO_RULES_VERSION,
 ) : ReviewSettingsStore {
     private var hidden: Set<MediaCategory> = hidden
 
@@ -49,5 +55,11 @@ class MemoryReviewSettings(
 
     override fun markNudityStrictnessScored(strictness: NudityStrictness) {
         scored = strictness
+    }
+
+    override fun scoredPhotoRulesVersion(): Int = scoredPhotoRules
+
+    override fun markPhotoRulesScored(version: Int) {
+        scoredPhotoRules = version
     }
 }

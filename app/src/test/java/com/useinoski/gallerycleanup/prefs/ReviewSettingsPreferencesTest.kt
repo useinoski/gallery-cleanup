@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.prefs
 import android.content.Context
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.AnimeRescan
+import com.useinoski.gallerycleanup.scan.FlagPolicy
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -71,5 +72,12 @@ class ReviewSettingsPreferencesTest {
         val prefs = GalleryPreferences(shared)
         assertEquals(setOf(MediaCategory.People), prefs.hiddenCategories())
         assertEquals(NudityStrictness.Balanced, prefs.nudityStrictness())
+    }
+
+    @Test
+    fun photoRulesStartAtVersionOneAndSurviveANewInstance() {
+        assertEquals(1, GalleryPreferences(shared).scoredPhotoRulesVersion())
+        GalleryPreferences(shared).markPhotoRulesScored(FlagPolicy.PHOTO_RULES_VERSION)
+        assertEquals(FlagPolicy.PHOTO_RULES_VERSION, GalleryPreferences(shared).scoredPhotoRulesVersion())
     }
 }
