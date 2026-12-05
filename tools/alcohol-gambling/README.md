@@ -99,3 +99,22 @@ against Keras. `feats_v2.py` re-extracts features with that exact file and
 A56 photos (alcohol score): whisky 1.00, line-up 1.00, coffee mug 0.39,
 shop 0.04, window 0.02, friend eating with a bottle 0.76, purple-lit
 espresso 1.00 (still flagged).
+
+## Heads v4: more people (2026-12-05)
+
+On the A56, v3 still flagged two outdoor selfies (0.97 and 0.93) and an
+espresso in a shot glass. `select6.py` picks 4,500 more Open Images photos
+labelled with faces, smiles, men or women and no drink or gambling labels
+(`people2`); `dl.py` and `feats_v2.py` fetch and embed them. `final4.py`
+trains the alcohol head with them at weight 6 (weights 3 and 10 were also
+tried). The gambling head ignores them, because they cost its 268 photos
+recall.
+
+| Head | Cutoff | Caught | Look-alikes | Unrelated | People (old / new set) |
+|---|---|---|---|---|---|
+| Alcohol v4 | 0.94 | 88.3% | 0.5% | 0.4% | 2.0% / 0.5% |
+| Gambling v4 | 0.94 | 45.1% | 0.2% | 0.4% | 0.4% / 0.9% |
+
+A56 photos (alcohol score, these photos were not trained on): selfies 0.48
+and 0.58, the lesson poster 0.07, the espresso in a shot glass 0.98 and 1.00
+(still flagged; it looks like a shot of liquor).

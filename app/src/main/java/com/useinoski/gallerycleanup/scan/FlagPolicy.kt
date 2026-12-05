@@ -120,8 +120,9 @@ internal object FlagPolicy {
      * v2: the alcohol/gambling model; ML Kit alcohol labels dropped.
      * v3: retrained heads and a 0.90 alcohol cutoff (fewer selfies and coffee).
      * v4: EfficientNetV2-B2 feature model.
+     * v5: alcohol head retrained with 4,500 people photos (fewer selfies).
      */
-    const val PHOTO_RULES_VERSION = 4
+    const val PHOTO_RULES_VERSION = 5
 
     /**
      * Anime probability at or above this lists the photo under Anime.
