@@ -281,7 +281,7 @@ class ReviewScreenTest {
         compose.onNodeWithTag("review-check-Image-7", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("1 selected").assertIsDisplayed()
         compose.onNodeWithText("Select all").assertIsDisplayed()
-        compose.onNodeWithText("Clear").assertIsDisplayed()
+        compose.onNodeWithText("Unselect all").assertIsDisplayed()
         compose.onNodeWithText("Keep").assertIsDisplayed()
         compose.onNodeWithTag("review-item-Image-7").performClick()
         compose.onAllNodesWithTag("review-check-Image-7", useUnmergedTree = true).assertCountEquals(0)
@@ -381,6 +381,61 @@ class ReviewScreenTest {
         modelVersion = "test",
         scannedAtEpochMillis = 1,
     )
+
+    @Test
+    fun oneAtATimeShowsOneCardAndSendsKeepAndClear() {
+        val kept = mutableListOf<Long>()
+        val pile = mutableStateOf(emptySet<String>())
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.People.toReviewCategory(),
+                    state = ReviewUiState.Items(
+                        listOf(
+                            item(id = 1, uri = "content://one", sensitive = false),
+                            item(id = 2, uri = "content://two", sensitive = false),
+                        ),
+                    ),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    sdkInt = 34,
+                    selectedKeys = pile.value,
+                    onStartSelection = { picked -> pile.value = pile.value + picked.stableKey },
+                    initialOneAtATime = true,
+                    onKeepOne = { picked -> kept += picked.id },
+                )
+            }
+        }
+        compose.onNodeWithText("1 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Clear").performClick()
+        assertEquals(setOf("Image:1"), pile.value)
+        compose.onNodeWithText("2 of 2").assertIsDisplayed()
+        compose.onNodeWithText("Clear 1 now").assertIsDisplayed()
+        compose.onNodeWithText("Keep").performClick()
+        assertEquals(listOf(2L), kept)
+        // Show all goes back to the grid, where the pile is the selection.
+        compose.onNodeWithText("Show all").performClick()
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSensitiveCardStaysBlurredUntilTapped() {
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.Sensitive.toReviewCategory(),
+                    state = ReviewUiState.Items(listOf(item(id = 9, uri = "content://s", sensitive = true))),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    sdkInt = 34,
+                    initialOneAtATime = true,
+                )
+            }
+        }
+        compose.onNodeWithTag(CARD_TAG).assert(privacy(ThumbnailPrivacy.Blurred))
+        compose.onNodeWithTag(CARD_TAG).performClick()
+        compose.onNodeWithTag(CARD_TAG).assert(privacy(ThumbnailPrivacy.Clear))
+    }
 
     private fun show(
         category: MediaCategory,

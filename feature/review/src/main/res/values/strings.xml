@@ -13,7 +13,7 @@
     <string name="review_deselect">Deselect</string>
     <string name="review_selected">%1$,d selected</string>
     <string name="review_select_all">Select all</string>
-    <string name="review_clear">Clear</string>
+    <string name="review_clear">Unselect all</string>
     <string name="review_keep">Keep</string>
     <string name="review_trash">Trash</string>
     <string name="review_trash_failed">Couldn\'t move items to trash. Try again.</string>
@@ -35,4 +35,16 @@
     <string name="review_category_anime">Anime</string>
     <string name="review_category_audio">Audio</string>
     <string name="review_category_unflagged">Unflagged</string>
+    <string name="review_one_at_a_time">One at a time</string>
+    <string name="review_show_grid">Show all</string>
+    <string name="review_card_position">%1$,d of %2$,d</string>
+    <string name="review_card_keep">Keep</string>
+    <string name="review_card_clear">Clear</string>
+    <string name="review_card_skip">Skip</string>
+    <string name="review_card_hint">Swipe left to clear, right to keep. Nothing is deleted until you confirm.</string>
+    <string name="review_card_tap_to_see">Tap to see</string>
+    <string name="review_card_pile">Clear %1$,d now</string>
+    <string name="review_card_done">You have decided on everything here.</string>
+    <string name="review_card_done_pile">Tap “Clear now” to send the ones you chose to the system trash.</string>
+    <string name="review_card_audio">Audio file</string>
 </resources>

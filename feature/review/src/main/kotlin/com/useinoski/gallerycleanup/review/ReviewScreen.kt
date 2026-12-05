@@ -1,6 +1,8 @@
 package com.useinoski.gallerycleanup.review
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -24,14 +27,18 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,14 +80,28 @@ internal fun ReviewScreen(
     keepNotice: ReviewNotice? = null,
     onUndoKeep: () -> Unit = {},
     onDismissKeepNotice: () -> Unit = {},
+    initialOneAtATime: Boolean = false,
+    onKeepOne: (ReviewItem) -> Unit = {},
 ) {
+    // One photo at a time instead of the grid. Saved, so rotation keeps the
+    // mode. In this mode the selection is the pile of items picked to clear;
+    // Back returns to the grid with that pile still selected.
+    var oneAtATime by rememberSaveable(category.key) { mutableStateOf(initialOneAtATime) }
+    BackHandler(enabled = oneAtATime) { oneAtATime = false }
+    // Skipped items go to the end of this visit only. Not saved.
+    var skipped by remember(category.key) { mutableStateOf(emptySet<String>()) }
     // remember(category) resets the set when the user opens a different
     // category without this composable leaving the tree. Leaving the tree
     // drops it either way. The set is not saved.
     var revealed by remember(category.key) { mutableStateOf(emptySet<String>()) }
-    val selecting = selectedKeys.isNotEmpty()
+    val selecting = selectedKeys.isNotEmpty() && !oneAtATime
     val name = stringResource(category.titleRes)
-    val title = if (selecting) {
+    val listed = (state as? ReviewUiState.Items)?.items.orEmpty()
+    val cardMode = oneAtATime && state is ReviewUiState.Items
+    val current = if (cardMode) nextCard(listed, selectedKeys, skipped) else null
+    val title = if (cardMode) {
+        name
+    } else if (selecting) {
         stringResource(R.string.review_selected, selectedKeys.size)
     } else {
         when (state) {
@@ -94,16 +115,46 @@ internal fun ReviewScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
+            val onWater = MaterialTheme.colorScheme.onTertiary
+            Column(
+                modifier = Modifier.background(
+                    Brush.verticalGradient(
+                        listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiaryContainer),
+                    ),
+                ),
+            ) {
                 TopAppBar(
                     title = {
                         Text(text = title, modifier = Modifier.semantics { heading() })
                     },
                     navigationIcon = {
-                        TextButton(onClick = onBack) {
+                        TextButton(
+                            onClick = { if (oneAtATime) oneAtATime = false else onBack() },
+                            colors = ButtonDefaults.textButtonColors(contentColor = onWater),
+                        ) {
                             Text(stringResource(R.string.review_back))
                         }
                     },
+                    actions = {
+                        if (state is ReviewUiState.Items && !selecting) {
+                            TextButton(
+                                onClick = { oneAtATime = !oneAtATime },
+                                colors = ButtonDefaults.textButtonColors(contentColor = onWater),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (oneAtATime) R.string.review_show_grid else R.string.review_one_at_a_time,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = onWater,
+                        navigationIconContentColor = onWater,
+                        actionIconContentColor = onWater,
+                    ),
                 )
                 if (selecting) {
                     SelectionActions(
@@ -114,6 +165,19 @@ internal fun ReviewScreen(
                         enabled = actionsEnabled,
                     )
                 }
+            }
+        },
+        bottomBar = {
+            if (cardMode) {
+                CardActions(
+                    current = current,
+                    pileSize = selectedKeys.size,
+                    enabled = actionsEnabled,
+                    onKeep = { current?.let(onKeepOne) },
+                    onClear = { current?.let(onStartSelection) },
+                    onSkip = { current?.let { item -> skipped = skipped + item.stableKey } },
+                    onClearNow = onTrash,
+                )
             }
         },
     ) { padding ->
@@ -139,7 +203,19 @@ internal fun ReviewScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            is ReviewUiState.Items -> LazyVerticalGrid(
+            is ReviewUiState.Items -> if (cardMode) {
+                OneAtATime(
+                    current = current,
+                    position = listed.size - listed.count { it.stableKey !in selectedKeys && it.stableKey !in skipped } + 1,
+                    total = listed.size,
+                    pileSize = selectedKeys.size,
+                    loader = thumbnails,
+                    sdkInt = sdkInt,
+                    onSwipeKeep = { current?.let(onKeepOne) },
+                    onSwipeClear = { current?.let(onStartSelection) },
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                )
+            } else LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 108.dp),
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(12.dp),
@@ -184,17 +260,29 @@ private fun SelectionActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        TextButton(onClick = onSelectAll) {
+        val onWater = MaterialTheme.colorScheme.onTertiary
+        val textColors = ButtonDefaults.textButtonColors(
+            contentColor = onWater,
+            disabledContentColor = onWater.copy(alpha = 0.5f),
+        )
+        TextButton(onClick = onSelectAll, colors = textColors) {
             Text(stringResource(R.string.review_select_all))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClearSelection) {
+            TextButton(onClick = onClearSelection, colors = textColors) {
                 Text(stringResource(R.string.review_clear))
             }
-            TextButton(onClick = onTrash, enabled = enabled) {
+            TextButton(onClick = onTrash, enabled = enabled, colors = textColors) {
                 Text(stringResource(R.string.review_trash))
             }
-            Button(onClick = onKeep, enabled = enabled) {
+            Button(
+                onClick = onKeep,
+                enabled = enabled,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = onWater,
+                    contentColor = MaterialTheme.colorScheme.tertiaryContainer,
+                ),
+            ) {
                 Text(stringResource(R.string.review_keep))
             }
         }

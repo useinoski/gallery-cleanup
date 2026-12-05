@@ -73,6 +73,9 @@ fun GalleryApp(
     // tiles the user has not turned off can be opened; any other saved id
     // falls back to Home.
     var reviewCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+    // True when the list was opened from Start clearing: it opens one photo
+    // at a time instead of the grid.
+    var reviewOneAtATime by rememberSaveable { mutableStateOf(false) }
     // The review settings screen, opened from Home. Saved for rotation like
     // the review route. It is not its own activity, so back is handled here.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -146,6 +149,7 @@ fun GalleryApp(
                         ReviewRoute(
                             category = openReview,
                             onBack = { reviewCategoryId = null },
+                            startOneAtATime = reviewOneAtATime,
                         )
                     } else {
                         HomeScreen(
@@ -194,7 +198,14 @@ fun GalleryApp(
                             onStartScan = { viewModel.startScan() },
                             onCancelScan = { viewModel.cancelScan() },
                             flaggedCounts = state.flaggedCounts,
-                            onOpenReview = { category -> reviewCategoryId = category.id },
+                            onOpenReview = { category ->
+                                reviewOneAtATime = false
+                                reviewCategoryId = category.id
+                            },
+                            onStartClearing = { category ->
+                                reviewOneAtATime = true
+                                reviewCategoryId = category.id
+                            },
                             hiddenCategories = state.hiddenCategories,
                             onOpenReviewSettings = { settingsOpen = true },
                             videoScanningEnabled = state.videoScanningEnabled,

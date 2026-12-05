@@ -50,13 +50,14 @@ import kotlinx.coroutines.flow.Flow
 fun ReviewRoute(
     category: MediaCategory,
     onBack: () -> Unit,
+    startOneAtATime: Boolean = false,
 ) {
     val appContext = LocalContext.current.applicationContext
     val store = remember(appContext) { roomScanResultStore(appContext) }
     // observePending is cold. remember keeps one flow for this category so
     // recomposition does not start a second query. The ViewModel collects it.
     val pending = remember(store, category) { store.observePending(category) }
-    ReviewRouteBody(category.toReviewCategory(), pending, store, onBack)
+    ReviewRouteBody(category.toReviewCategory(), pending, store, onBack, startOneAtATime)
 }
 
 /**
@@ -121,6 +122,7 @@ private fun ReviewRouteBody(
     pending: Flow<List<ScanResult>>,
     store: RoomScanResultStore,
     onBack: () -> Unit,
+    startOneAtATime: Boolean = false,
 ) {
     SecureReviewWindow()
     val appContext = LocalContext.current.applicationContext
@@ -195,6 +197,8 @@ private fun ReviewRouteBody(
         keepNotice = notice,
         onUndoKeep = viewModel::undoKeep,
         onDismissKeepNotice = viewModel::dismissKeepNotice,
+        initialOneAtATime = startOneAtATime,
+        onKeepOne = viewModel::keepOne,
     )
 }
 

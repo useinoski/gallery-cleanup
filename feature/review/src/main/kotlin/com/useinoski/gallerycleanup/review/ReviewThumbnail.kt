@@ -346,7 +346,7 @@ private fun ThumbnailImage(bitmap: Bitmap, modifier: Modifier) {
  * from an older SDK is a lint error. The cell only uses this modifier from
  * the API 31 branch; the check keeps that call legal if the branch is wrong.
  */
-private fun Modifier.privacyBlur(): Modifier {
+internal fun Modifier.privacyBlur(): Modifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
     return blur(radius = 28.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
 }

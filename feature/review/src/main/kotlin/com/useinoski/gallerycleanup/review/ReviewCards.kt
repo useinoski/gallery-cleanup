@@ -1,0 +1,311 @@
+package com.useinoski.gallerycleanup.review
+
+import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.useinoski.gallerycleanup.model.MediaType
+import kotlinx.coroutines.launch
+
+/**
+ * The next item to decide on in one-at-a-time mode: the first in list order
+ * that is neither in the pile to clear ([pile], the selection) nor skipped.
+ * Kept items leave [items] on the next database emission, so they need no
+ * set of their own. When every item is decided, this is null.
+ */
+internal fun nextCard(items: List<ReviewItem>, pile: Set<String>, skipped: Set<String>): ReviewItem? =
+    items.firstOrNull { item -> item.stableKey !in pile && item.stableKey !in skipped }
+
+internal const val CARD_TAG = "review-card"
+
+/**
+ * One photo, large. Drag it right to keep, left to put it on the pile to
+ * clear. A short drag springs back. A sensitive photo stays blurred until
+ * it is tapped, the same rule as a grid cell, and is blurred again on the
+ * next card.
+ */
+@Composable
+internal fun OneAtATime(
+    current: ReviewItem?,
+    position: Int,
+    total: Int,
+    pileSize: Int,
+    loader: ThumbnailLoader,
+    sdkInt: Int,
+    onSwipeKeep: () -> Unit,
+    onSwipeClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (current == null) {
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(R.string.review_card_done),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+            )
+            if (pileSize > 0) {
+                Text(
+                    text = stringResource(R.string.review_card_done_pile),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            return@Column
+        }
+        Text(
+            text = stringResource(R.string.review_card_position, position.coerceIn(1, total), total),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        SwipeCard(
+            item = current,
+            loader = loader,
+            sdkInt = sdkInt,
+            onSwipeKeep = onSwipeKeep,
+            onSwipeClear = onSwipeClear,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.review_card_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun SwipeCard(
+    item: ReviewItem,
+    loader: ThumbnailLoader,
+    sdkInt: Int,
+    onSwipeKeep: () -> Unit,
+    onSwipeClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Keyed by item: a new card starts centred, loaded fresh, and hidden again.
+    val offset = remember(item.stableKey) { Animatable(0f) }
+    var revealed by remember(item.stableKey) { mutableStateOf(false) }
+    var bitmap by remember(item.stableKey) { mutableStateOf<Bitmap?>(null) }
+    var loadFinished by remember(item.stableKey) { mutableStateOf(false) }
+    LaunchedEffect(item.stableKey) {
+        bitmap = loader.load(item.contentUri, CARD_SIZE_PX)
+        loadFinished = true
+    }
+    val scope = rememberCoroutineScope()
+    val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.dp.toPx() }
+    val privacy = thumbnailPrivacy(
+        sensitive = item.sensitive,
+        revealed = revealed,
+        hasBitmap = bitmap != null,
+        sdkInt = sdkInt,
+    )
+    val description = when {
+        item.mediaType == MediaType.Audio -> stringResource(R.string.review_card_audio)
+        privacy == ThumbnailPrivacy.Clear -> stringResource(R.string.review_photo)
+        else -> stringResource(R.string.review_hidden_photo)
+    }
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                translationX = offset.value
+                rotationZ = offset.value / CARD_TILT
+            }
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .testTag(CARD_TAG)
+            .semantics {
+                thumbnailPrivacy = privacy
+                contentDescription = description
+            }
+            .then(
+                if (item.sensitive) {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(if (revealed) R.string.review_hide else R.string.review_show),
+                    ) { revealed = !revealed }
+                } else {
+                    Modifier
+                },
+            )
+            .pointerInput(item.stableKey) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val end = offset.value
+                        when {
+                            end > threshold -> onSwipeKeep()
+                            end < -threshold -> onSwipeClear()
+                            else -> scope.launch { offset.animateTo(0f) }
+                        }
+                    },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        scope.launch { offset.snapTo(offset.value + amount) }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val sharp = bitmap
+        when {
+            sharp != null && privacy == ThumbnailPrivacy.Clear -> CardImage(sharp, Modifier.fillMaxSize())
+            sharp != null && privacy == ThumbnailPrivacy.Blurred -> CardImage(sharp, Modifier.fillMaxSize().privacyBlur())
+            sharp != null && privacy == ThumbnailPrivacy.Obscured -> {
+                val blocked = remember(sharp) { pixelate(sharp) }
+                CardImage(blocked, Modifier.fillMaxSize())
+            }
+            item.mediaType == MediaType.Audio && loadFinished -> Text(
+                text = stringResource(R.string.review_card_audio),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            loadFinished -> Icon(
+                painter = painterResource(
+                    if (item.sensitive) R.drawable.ic_review_hidden else R.drawable.ic_review_broken,
+                ),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(40.dp),
+            )
+        }
+        if (item.sensitive && !revealed && sharp != null) {
+            Text(
+                text = stringResource(R.string.review_card_tap_to_see),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onTertiary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CardImage(bitmap: Bitmap, modifier: Modifier) {
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+    )
+}
+
+/**
+ * Bottom of one-at-a-time mode: Clear and Keep for the card on screen, Skip,
+ * and once something is on the pile, one button that sends the whole pile
+ * to the system trash (the system asks before anything moves).
+ */
+@Composable
+internal fun CardActions(
+    current: ReviewItem?,
+    pileSize: Int,
+    enabled: Boolean,
+    onKeep: () -> Unit,
+    onClear: () -> Unit,
+    onSkip: () -> Unit,
+    onClearNow: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        if (current != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilledTonalButton(
+                    onClick = onClear,
+                    enabled = enabled,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                ) {
+                    Text(stringResource(R.string.review_card_clear))
+                }
+                Button(
+                    onClick = onKeep,
+                    enabled = enabled,
+                    shape = CircleShape,
+                    modifier = Modifier.weight(1f).height(52.dp),
+                ) {
+                    Text(stringResource(R.string.review_card_keep))
+                }
+            }
+            TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.review_card_skip))
+            }
+        }
+        if (pileSize > 0) {
+            Button(
+                onClick = onClearNow,
+                enabled = enabled,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                ),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text(stringResource(R.string.review_card_pile, pileSize))
+            }
+        }
+    }
+}
+
+private const val CARD_SIZE_PX = 1080
+private const val SWIPE_THRESHOLD = 120
+private const val CARD_TILT = 40f
