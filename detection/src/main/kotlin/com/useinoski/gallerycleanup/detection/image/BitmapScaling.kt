@@ -50,7 +50,8 @@ internal fun scaleCenterSquare(src: Bitmap, size: Int): OwnedBitmap {
  * Scales the whole picture to [size] x [size] without cropping, so a wide
  * photo is squeezed. The anime model was trained on exactly that (its
  * reference code resizes straight to the input size), and a center crop
- * would drop the edges of a wide drawing.
+ * would drop the edges of a wide drawing. The alcohol and gambling heads
+ * were trained the same way, so they share it.
  */
 @SuppressLint("UseKtx")
 internal fun scaleSquash(src: Bitmap, size: Int): OwnedBitmap {
@@ -84,27 +85,6 @@ internal fun capLongSide(src: Bitmap, maxLongSide: Int): OwnedBitmap {
             downsample(software.bitmap, target.width, target.height),
             recycleOnClose = true,
         )
-    } finally {
-        software.close()
-    }
-}
-
-/**
- * Scales the whole bitmap to [size] x [size] without cropping, so the aspect
- * ratio is not kept. The alcohol and gambling heads were trained this way.
- * Large photos are halved first, like [capLongSide], so a big downscale does
- * not alias.
- */
-@SuppressLint("UseKtx")
-internal fun scaleSquash(src: Bitmap, size: Int): OwnedBitmap {
-    require(size > 0)
-    requireUsableBitmap(src)
-    val software = copyToArgb8888IfNeeded(src)
-    if (software.bitmap.width == size && software.bitmap.height == size) {
-        return software
-    }
-    return try {
-        OwnedBitmap(downsample(software.bitmap, size, size), recycleOnClose = true)
     } finally {
         software.close()
     }
