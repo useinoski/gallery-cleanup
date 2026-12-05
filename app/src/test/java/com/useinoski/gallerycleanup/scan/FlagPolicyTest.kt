@@ -131,6 +131,17 @@ class FlagPolicyTest {
     }
 
     @Test
+    fun screenshotsAndTextImagesStayOutOfAnime() {
+        val chat = ImageSignals(anime = anime(0.99f), labels = labels(screen = FlagPolicy.SCREEN_THRESHOLD))
+        assertTrue(FlagPolicy.categories(chat).isEmpty())
+        val drawing = ImageSignals(
+            anime = anime(0.99f),
+            labels = labels(screen = Math.nextDown(FlagPolicy.SCREEN_THRESHOLD)),
+        )
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
+    }
+
+    @Test
     fun balancedIsTheOriginalCutoffPair() {
         assertEquals(FlagPolicy.BALANCED, FlagPolicy.thresholds(NudityStrictness.Balanced))
         assertEquals(FlagPolicy.SENSITIVE_NSFW, FlagPolicy.BALANCED.sensitive, 0f)
@@ -202,12 +213,14 @@ class FlagPolicyTest {
         gambling: Float = 0f,
         money: Float = 0f,
         meme: Float = 0f,
+        screen: Float = 0f,
     ) = DetectionResult(
         scores = mapOf(
             LabelCategories.ALCOHOL to alcohol,
             LabelCategories.GAMBLING to gambling,
             LabelCategories.MONEY to money,
             LabelCategories.MEME to meme,
+            LabelCategories.SCREEN to screen,
         ),
         detectorId = "mlkit-image-labels-v1",
         modelVersion = "labels-v1",

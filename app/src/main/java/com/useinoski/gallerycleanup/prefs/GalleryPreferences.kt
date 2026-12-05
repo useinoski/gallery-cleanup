@@ -1,8 +1,8 @@
 package com.useinoski.gallerycleanup.prefs
 
 import android.content.SharedPreferences
-import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
 
@@ -32,7 +32,7 @@ class GalleryPreferences(
     override fun setComplete() {
         prefs.edit()
             .putBoolean(KEY_ONBOARDING, true)
-            .putString(KEY_ANIME_SCORED, AnimeStyleDetector.MODEL_VERSION)
+            .putString(KEY_ANIME_SCORED, AnimeRescan.CURRENT)
             .commit()
     }
 

@@ -87,6 +87,7 @@ class RoomItemCategoryScanTest {
             ScanCategory.Screenshot to "$labelVersionPrefix-v1-long640-floor0-meme1",
             ScanCategory.AlcoholGambling to "$labelVersionPrefix-v1-long640-floor0-meme0",
             ScanCategory.AlcoholGambling to "$labelVersionPrefix-v2-long640-floor0-meme0",
+            ScanCategory.AlcoholGambling to "$labelVersionPrefix-v3-long640-floor0-meme0",
         ).mapIndexed { index, (category, version) ->
             val image = testItem(index + 1L)
             ScanResult(
@@ -103,7 +104,7 @@ class RoomItemCategoryScanTest {
         val seededKeys = rows.map { it.key }.toSet()
 
         assertEquals(
-            setOf(MediaKey(MediaType.Image, 1), MediaKey(MediaType.Image, 2)),
+            setOf(MediaKey(MediaType.Image, 1), MediaKey(MediaType.Image, 2), MediaKey(MediaType.Image, 3)),
             RoomAnalysisRecords(store).keysNeedingRescan(currentVersions).intersect(seededKeys),
         )
     }

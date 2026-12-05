@@ -77,7 +77,8 @@ internal data class FlagDecision(
  * Anime is a list of its own ([MediaCategory.Anime]) from [categories] only.
  * It has no [ScanCategory], so [decide] ignores it: a drawing that matched
  * nothing else is stored as Unflagged and still listed under Anime through
- * its `item_category` row. The cutoff is [ANIME_THRESHOLD].
+ * its `item_category` row. The cutoff is [ANIME_THRESHOLD], and a picture
+ * ML Kit sees as a screen or text ([SCREEN_THRESHOLD]) is left out.
  */
 internal object FlagPolicy {
     const val SENSITIVE_NSFW = 0.85f
@@ -93,6 +94,24 @@ internal object FlagPolicy {
      * real phones, like the nudity cutoffs.
      */
     const val ANIME_THRESHOLD = 0.80f
+
+    /**
+     * A picture whose ML Kit screen-or-paper score ([LabelCategories.SCREEN])
+     * is at or above this is not listed under Anime. The anime model only
+     * knows "drawn" and "camera photo", so on the A56 (2026-12-05) chat
+     * screenshots and text images filled most of a 587-picture Anime list.
+     * Low on purpose: ML Kit only returns these labels when it sees a
+     * screen or a page, and a missed anime screenshot costs less than a
+     * list full of chats.
+     */
+    const val SCREEN_THRESHOLD = 0.50f
+
+    /**
+     * Bump when the anime rule changes (cutoffs, the screen filter), so
+     * [AnimeRescan] checks every photo once more.
+     * v2: screens and text images are left out.
+     */
+    const val ANIME_RULES_VERSION = 2
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -178,7 +197,10 @@ internal object FlagPolicy {
         if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
 
         val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f
-        if (DetectionScoring.exceeds(anime, ANIME_THRESHOLD)) add(MediaCategory.Anime)
+        val screen = signals.labels?.scores?.get(LabelCategories.SCREEN) ?: 0f
+        if (DetectionScoring.exceeds(anime, ANIME_THRESHOLD) && !DetectionScoring.exceeds(screen, SCREEN_THRESHOLD)) {
+            add(MediaCategory.Anime)
+        }
     }
 
     /**

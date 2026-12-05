@@ -37,13 +37,20 @@ class AnimeRescanTest {
         val runs = InMemoryScanStore()
         runs.saveRun(runs.readRun().copy(phase = ScanPhase.Completed))
         rescan.afterRescan(runs)
-        assertEquals(AnimeStyleDetector.MODEL_VERSION, store.scored)
+        assertEquals(AnimeRescan.CURRENT, store.scored)
         assertEquals(pipeline, AnimeRescan(store).rescanVersions(pipeline))
     }
 
     @Test
-    fun theCurrentModelKeepsTheNormalRescan() {
+    fun rowsCheckedWithTheOldAnimeRulesAreCheckedAgain() {
+        // The first anime build stored the bare model version.
         val store = MemoryAnimeStore(scored = AnimeStyleDetector.MODEL_VERSION)
+        assertEquals(setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE), AnimeRescan(store).rescanVersions(pipeline))
+    }
+
+    @Test
+    fun theCurrentModelKeepsTheNormalRescan() {
+        val store = MemoryAnimeStore(scored = AnimeRescan.CURRENT)
         assertEquals(pipeline, AnimeRescan(store).rescanVersions(pipeline))
     }
 

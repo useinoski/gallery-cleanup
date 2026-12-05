@@ -27,7 +27,7 @@ import com.useinoski.gallerycleanup.prefs.AnimeScanStore
  */
 internal class AnimeRescan(
     private val store: AnimeScanStore,
-    private val current: String = AnimeStyleDetector.MODEL_VERSION,
+    private val current: String = CURRENT,
 ) {
     private val needed: Boolean = store.scoredAnimeModel() != current
 
@@ -40,7 +40,10 @@ internal class AnimeRescan(
         }
     }
 
-    private companion object {
-        val RULE_VERSIONS: Set<String> = setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE)
+    companion object {
+        /** The anime model plus [FlagPolicy.ANIME_RULES_VERSION]; either changing means one more look. */
+        const val CURRENT: String = AnimeStyleDetector.MODEL_VERSION + "|rules" + FlagPolicy.ANIME_RULES_VERSION
+
+        private val RULE_VERSIONS: Set<String> = setOf(FlagPolicy.VIDEO_RULE, FlagPolicy.AUDIO_RULE)
     }
 }

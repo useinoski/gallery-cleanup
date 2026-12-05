@@ -1,8 +1,8 @@
 package com.useinoski.gallerycleanup.prefs
 
 import android.content.Context
-import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -34,7 +34,7 @@ class ReviewSettingsPreferencesTest {
         assertNull(upgraded.scoredAnimeModel())
 
         upgraded.setComplete()
-        assertEquals(AnimeStyleDetector.MODEL_VERSION, GalleryPreferences(shared).scoredAnimeModel())
+        assertEquals(AnimeRescan.CURRENT, GalleryPreferences(shared).scoredAnimeModel())
 
         upgraded.markAnimeModelScored("newer-model")
         assertEquals("newer-model", GalleryPreferences(shared).scoredAnimeModel())

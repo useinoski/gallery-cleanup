@@ -78,7 +78,7 @@ class LabelCategoriesTest {
     @Test
     fun versionRecordsTheFloorTheLongSideAndTheMemeSwitch() {
         assertEquals(
-            "mlkit-image-labeling-17.0.9-bundled-categories-v2-long640-floor0-meme0",
+            "mlkit-image-labeling-17.0.9-bundled-categories-v3-long640-floor0-meme0",
             LabelScanVersion.of(640, 0f, includeMemeHint = false),
         )
         assertTrue(
@@ -91,8 +91,23 @@ class LabelCategoriesTest {
     fun emptyInputStillReturnsTheThreeCategoryKeys() {
         val scores = LabelCategories.scores(emptyList(), includeMemeHint = false)
         assertEquals(
-            listOf(LabelCategories.ALCOHOL, LabelCategories.GAMBLING, LabelCategories.MONEY),
+            listOf(LabelCategories.ALCOHOL, LabelCategories.GAMBLING, LabelCategories.MONEY, LabelCategories.SCREEN),
             scores.keys.toList(),
         )
+    }
+
+    @Test
+    fun screenIsTheMaxOfScreenAndPaperLabelsButNotComicsOrPosters() {
+        val scores = LabelCategories.scores(
+            listOf(
+                LabelHit("Screenshot", 0.4f),
+                LabelHit("Web page", 0.75f),
+                LabelHit("Comics", 0.95f),
+                LabelHit("Poster", 0.9f),
+            ),
+            includeMemeHint = false,
+        )
+        assertEquals(0.75f, scores.getValue(LabelCategories.SCREEN), 0f)
+        assertEquals(0f, LabelCategories.scores(listOf(LabelHit("Comics", 0.99f)), false).getValue(LabelCategories.SCREEN), 0f)
     }
 }
