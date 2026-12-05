@@ -17,7 +17,7 @@ import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 
 /**
- * Alcohol and gambling scores from an EfficientNet-Lite2 feature model plus
+ * Alcohol and gambling scores from an EfficientNetV2-B2 feature model plus
  * two small heads trained on Open Images photos (see
  * `tools/alcohol-gambling/README.md`).
  *
@@ -27,8 +27,8 @@ import org.tensorflow.lite.Interpreter
  *
  * The whole photo is squashed to 260 x 260 (no crop), which is how the heads
  * were trained: a centre crop cut bottles off the edge of wide photos. The
- * interpreter runs on the CPU with XNNPACK. It is int8 with uint8 input, so
- * GPU delegates would mostly fall back anyway. Calls are serialised by a lock.
+ * interpreter runs on the CPU with XNNPACK (dynamic-range int8 weights do
+ * not suit the GPU delegate). Calls are serialised by a lock.
  *
  * [classify] returns [ALCOHOL] and [GAMBLING] probabilities in 0..1. It does
  * not apply a cutoff.
@@ -43,9 +43,9 @@ class AlcoholGamblingDetector(
     private var heads: AlcoholGamblingHeads? = null
     private var closed = false
     private val size = AlcoholGamblingVersions.INPUT_SIZE
-    private val input = ByteBuffer.allocateDirect(size * size * 3).order(ByteOrder.nativeOrder())
-    private val output = ByteBuffer.allocateDirect(AlcoholGamblingVersions.FEATURES).order(ByteOrder.nativeOrder())
-    private val features = FloatArray(AlcoholGamblingVersions.FEATURES)
+    private val input = ByteBuffer.allocateDirect(size * size * 3 * Float.SIZE_BYTES)
+        .order(ByteOrder.nativeOrder())
+    private val output = Array(1) { FloatArray(AlcoholGamblingVersions.FEATURES) }
     private val pixels = IntArray(size * size)
 
     override val id: String = AlcoholGamblingVersions.ID
@@ -61,11 +61,8 @@ class AlcoholGamblingDetector(
                 val runtime = interpreter()
                 scaled.bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
                 AlcoholGamblingMath.packRgb(pixels, this@AlcoholGamblingDetector.input)
-                output.clear()
                 runtime.run(this@AlcoholGamblingDetector.input, output)
-                val quant = runtime.getOutputTensor(0).quantizationParams()
-                AlcoholGamblingMath.dequantize(output, quant.scale, quant.zeroPoint, features)
-                checkNotNull(heads).scores(features)
+                checkNotNull(heads).scores(output[0])
             }
         }
         DetectionResult(scores = scores, detectorId = id, modelVersion = modelVersion)
@@ -91,12 +88,12 @@ class AlcoholGamblingDetector(
         val created = Interpreter(loadModelBuffer(appContext, AlcoholGamblingVersions.MODEL_ASSET), options)
         try {
             val inputTensor = created.getInputTensor(0)
-            check(inputTensor.dataType() == DataType.UINT8) { "input type is ${inputTensor.dataType()}" }
+            check(inputTensor.dataType() == DataType.FLOAT32) { "input type is ${inputTensor.dataType()}" }
             check(inputTensor.shape().contentEquals(intArrayOf(1, size, size, 3))) {
                 "input shape is ${inputTensor.shape().contentToString()}"
             }
             val outputTensor = created.getOutputTensor(0)
-            check(outputTensor.dataType() == DataType.INT8) { "output type is ${outputTensor.dataType()}" }
+            check(outputTensor.dataType() == DataType.FLOAT32) { "output type is ${outputTensor.dataType()}" }
             check(outputTensor.shape().contentEquals(intArrayOf(1, AlcoholGamblingVersions.FEATURES))) {
                 "output shape is ${outputTensor.shape().contentToString()}"
             }

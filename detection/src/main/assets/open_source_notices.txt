@@ -34,14 +34,14 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    Artifact: com.google.mlkit:image-labeling:17.0.9
 
    The base model is packaged in the app. Its Casino label adds to the
-   gambling check. Alcohol is decided by the EfficientNet-Lite2 model below.
+   gambling check. Alcohol is decided by the EfficientNetV2-B2 model below.
 
 4. LiteRT
    License: Apache License 2.0
    Project: https://ai.google.dev/edge/litert
    Artifacts: com.google.ai.edge.litert:litert:1.4.2 and litert-gpu:1.4.2
 
-   On-device runtime for the Marqo, anime, and EfficientNet-Lite2 models,
+   On-device runtime for the Marqo, anime, and EfficientNetV2-B2 models,
    including the GPU delegate and the NNAPI delegate. The CPU path uses
    XNNPACK, which is part of the same runtime.
 
@@ -63,20 +63,21 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    a flat graphic can score as anime. The app lists the picture for review
    and does not delete anything by itself.
 
-6. MediaPipe EfficientNet-Lite2 image classifier
+6. Keras EfficientNetV2-B2 (ImageNet weights)
    License: Apache License 2.0
-   Source: https://huggingface.co/litert-community/MediaPipe-ImageClassifier-EfficientNet-Lite2
-   Original file: efficientnet_lite2_int8.tflite (MediaPipe image_classifier)
-   File in this app: alcohol_gambling_effnet_lite2_int8.tflite
-   SHA-256: 2d2e3926ebef149e1f79476dd136a624e19e43d66e8e0a4374a7b637407b6567
+   Source: https://keras.io/api/applications/efficientnet_v2/
+   Weights: https://storage.googleapis.com/tensorflow/keras-applications/efficientnet_v2/
+   File in this app: alcohol_gambling_effnetv2_b2_dynint8.tflite
+   SHA-256: 6f02cf9970443dec388ccfdd2a4117889faa7d8730baf6d6524153e4a72945a7
 
-   Modified: the model's output was changed from the ImageNet softmax to the
-   1280-wide pooled features. The weights are unchanged. Tahir adds two small
-   logistic heads (alcohol_gambling_heads.bin) trained on photos from the
-   Open Images dataset (annotations CC BY 4.0, images CC BY 2.0). No training
-   photo is included in the app.
+   Modified: the classifier top was removed (the app keeps the 1408-wide
+   average-pooled features) and the model was converted to LiteRT with
+   int8 weights. Tahir adds two small logistic heads
+   (alcohol_gambling_heads.bin) trained on photos from the Open Images
+   dataset (annotations CC BY 4.0, images CC BY 2.0) and on synthetic text
+   images. No training photo is included in the app.
 
-Apache License 2.0, for the Marqo weights, EfficientNet-Lite2, and LiteRT
+Apache License 2.0, for the Marqo weights, EfficientNetV2-B2, and LiteRT
 ---------------------------------------------------------
 
 Apache License

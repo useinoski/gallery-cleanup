@@ -96,16 +96,15 @@ internal object FlagPolicy {
     const val MONEY_WEIGHT = 0f
 
     /**
-     * Cutoffs for [AlcoholGamblingDetector] (heads v2), from 5-fold
-     * cross-validation on ~30,000 Open Images and synthetic photos
-     * (tools/alcohol-gambling). Alcohol at 0.90 caught 87% of 6,100 drink
-     * photos and fired on 0.8% of 9,000 selfie, coffee, flower, food, and
-     * night photos (v1 at 0.80 fired on 1.1% of the same set). Gambling at
-     * 0.98 caught 30% of 268 card, casino, and slot machine photos; 0.95
-     * let a window with flowers and a supermarket photo through on the A56.
+     * Cutoffs for [AlcoholGamblingDetector] (EfficientNetV2-B2, heads v3),
+     * from 5-fold cross-validation on ~30,000 Open Images and synthetic
+     * photos (tools/alcohol-gambling). Alcohol at 0.94 caught 88% of 6,100
+     * drink photos and fired on 0.5% of 9,000 selfie, coffee, flower, food,
+     * and night photos. Gambling at 0.94 caught 46% of 268 card, casino, and
+     * slot machine photos and fired on 0.2% of the look-alikes.
      */
-    const val MODEL_ALCOHOL_THRESHOLD = 0.90f
-    const val MODEL_GAMBLING_THRESHOLD = 0.98f
+    const val MODEL_ALCOHOL_THRESHOLD = 0.94f
+    const val MODEL_GAMBLING_THRESHOLD = 0.94f
 
     /**
      * Bump when a change here or a new detector should reach photos that are
@@ -113,8 +112,9 @@ internal object FlagPolicy {
      * change). [NudityRescore] rescans every pending photo once after a bump.
      * v2: the alcohol/gambling model; ML Kit alcohol labels dropped.
      * v3: retrained heads and a 0.90 alcohol cutoff (fewer selfies and coffee).
+     * v4: EfficientNetV2-B2 feature model.
      */
-    const val PHOTO_RULES_VERSION = 3
+    const val PHOTO_RULES_VERSION = 4
 
     /**
      * Anime probability at or above this lists the photo under Anime.

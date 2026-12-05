@@ -69,3 +69,33 @@ The A56 photos score 0.98 and 0.93 with v2. About a third of the remaining
 look-alike hits show real beer, wine or cocktails that the dataset did not
 label. A small MLP head was no better than the logistic one: the frozen
 ImageNet features are the limit.
+
+## v3: EfficientNetV2-B2 (2026-12-05)
+
+The Lite2 features could not separate a coffee in a glass mug (0.95) or an
+espresso under purple light (0.998) from the bottle line-up (0.93). With
+`pip install tensorflow-cpu`, `kfeats.py` extracted features from Keras
+ImageNet models (weights from storage.googleapis.com/tensorflow/keras-applications)
+on the same 30,075 images, and `evalk.py` compared them (standardised
+features, C = 0.01, look-alikes 3x). At 0.5% of the look-alike set flagged:
+
+| Base model | Alcohol caught | Coffee mug | Shop photo | Line-up |
+|---|---|---|---|---|
+| EfficientNet-Lite2 int8 (v2) | 80% | 0.96 | 0.95 | 0.93 |
+| EfficientNetV2-B0 | 85% | 0.80 | 0.54 | 0.99 |
+| EfficientNetV2-B2 | 88% | 0.32 | 0.03 | 1.00 |
+
+ConvNeXt-Tiny (28 MB) and EfficientNetV2-S (21 MB) were left out on size.
+`convert2.py` exports B2 (top removed, average pooling, 260 px, float RGB
+0..255 in) to LiteRT with dynamic-range int8 weights: 9.7 MB, cosine 0.997
+against Keras. `feats_v2.py` re-extracts features with that exact file and
+`final3.py` trains the heads, folding the standardisation into the weights.
+
+| Head | Cutoff | Caught | Look-alikes | Unrelated | People | Synthetic text |
+|---|---|---|---|---|---|---|
+| Alcohol v3 | 0.94 | 88.1% of 6,100 (beer 90, wine 90, cocktails 88, whisky 87) | 0.5% | 0.4% | 2.5% | 0% |
+| Gambling v3 | 0.94 | 45.5% of 268 | 0.2% | 0.4% | 0.4% | 0% |
+
+A56 photos (alcohol score): whisky 1.00, line-up 1.00, coffee mug 0.39,
+shop 0.04, window 0.02, friend eating with a bottle 0.76, purple-lit
+espresso 1.00 (still flagged).

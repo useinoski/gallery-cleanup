@@ -37,7 +37,7 @@ object ThirdPartyNotices {
             name = "LiteRT",
             license = "Apache License 2.0",
             url = "https://ai.google.dev/edge/litert",
-            summary = "On-device runtime that executes the Marqo, anime, and EfficientNet-Lite2 models. " +
+            summary = "On-device runtime that executes the Marqo, anime, and EfficientNetV2-B2 models. " +
                 "Bundled in the app.",
         ),
         Component(
@@ -48,11 +48,11 @@ object ThirdPartyNotices {
                 "shipped as an unmodified float32 LiteRT conversion.",
         ),
         Component(
-            name = "MediaPipe EfficientNet-Lite2 image classifier",
+            name = "Keras EfficientNetV2-B2 (ImageNet weights)",
             license = "Apache License 2.0",
-            url = "https://huggingface.co/litert-community/MediaPipe-ImageClassifier-EfficientNet-Lite2",
-            summary = "On-device int8 image model used as a feature extractor for the alcohol and " +
-                "gambling check. Its output was pointed at the pooled features; the weights are unchanged.",
+            url = "https://keras.io/api/applications/efficientnet_v2/",
+            summary = "On-device image model used as a feature extractor for the alcohol and " +
+                "gambling check. Top removed, converted to LiteRT with int8 weights.",
         ),
     )
 

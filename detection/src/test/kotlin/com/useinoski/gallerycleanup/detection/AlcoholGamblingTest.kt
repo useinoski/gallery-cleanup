@@ -6,6 +6,7 @@ import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingMath
 import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingVersions
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -36,11 +37,11 @@ class AlcoholGamblingTest {
             File("src/main/assets/${AlcoholGamblingVersions.HEADS_ASSET}").readBytes(),
         )
         val zeros = heads.scores(FloatArray(AlcoholGamblingVersions.FEATURES))
-        assertEquals(0.0073444f, zeros.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
-        assertEquals(0.0018158f, zeros.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
-        val ones = heads.scores(FloatArray(AlcoholGamblingVersions.FEATURES) { 1f })
-        assertEquals(0.1427700f, ones.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-4f)
-        assertEquals(0.0173894f, ones.getValue(AlcoholGamblingDetector.GAMBLING), 1e-4f)
+        assertEquals(0.0028095f, zeros.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
+        assertEquals(0.0002880f, zeros.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
+        val tenths = heads.scores(FloatArray(AlcoholGamblingVersions.FEATURES) { 0.1f })
+        assertEquals(0.0047941f, tenths.getValue(AlcoholGamblingDetector.ALCOHOL), 1e-5f)
+        assertEquals(0.0003447f, tenths.getValue(AlcoholGamblingDetector.GAMBLING), 1e-5f)
         assertEquals(
             listOf(AlcoholGamblingDetector.ALCOHOL, AlcoholGamblingDetector.GAMBLING),
             zeros.keys.toList(),
@@ -53,19 +54,11 @@ class AlcoholGamblingTest {
     }
 
     @Test
-    fun pixelsArePackedAsRgbWithoutAlpha() {
-        val buffer = ByteBuffer.allocate(6)
+    fun pixelsArePackedAsFloatRgbWithoutAlpha() {
+        val buffer = ByteBuffer.allocate(6 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
         AlcoholGamblingMath.packRgb(intArrayOf(0x80FF1020.toInt(), 0xFF0000FF.toInt()), buffer)
-        val bytes = ByteArray(6).also { buffer.get(it) }
-        assertArrayEquals(byteArrayOf(0xFF.toByte(), 0x10, 0x20, 0, 0, 0xFF.toByte()), bytes)
-    }
-
-    @Test
-    fun int8FeaturesAreDequantized() {
-        val quantized = ByteBuffer.wrap(byteArrayOf(-128, 0, 127))
-        val out = FloatArray(3)
-        AlcoholGamblingMath.dequantize(quantized, scale = 0.5f, zeroPoint = -128, out = out)
-        assertArrayEquals(floatArrayOf(0f, 64f, 127.5f), out, 0f)
-        assertTrue(out.all { it >= 0f })
+        val floats = FloatArray(6).also { buffer.asFloatBuffer().get(it) }
+        assertArrayEquals(floatArrayOf(255f, 16f, 32f, 0f, 0f, 255f), floats, 0f)
+        assertTrue(floats.all { it in 0f..255f })
     }
 }

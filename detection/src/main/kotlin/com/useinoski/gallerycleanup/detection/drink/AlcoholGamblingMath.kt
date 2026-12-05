@@ -7,34 +7,36 @@ import kotlin.math.exp
 /**
  * Versions and asset names for [AlcoholGamblingDetector].
  *
- * The feature model is MediaPipe's EfficientNet-Lite2 int8 ImageNet
- * classifier with one change: the subgraph output points at the 1280-wide
- * pooled features (tensor 211, `head/Squeeze1`) instead of the softmax. The
- * weights are untouched. Two logistic heads, trained on Open Images photos,
- * turn those features into an alcohol score and a gambling score.
+ * The feature model is Keras EfficientNetV2-B2 with its ImageNet weights,
+ * cut at the 1408-wide average-pooled features and converted to LiteRT with
+ * dynamic-range int8 weights. It takes float RGB in 0..255 (the model does
+ * its own normalisation). Two logistic heads, trained on Open Images and
+ * synthetic photos, turn those features into an alcohol score and a
+ * gambling score. v1 and v2 used EfficientNet-Lite2, which could not tell a
+ * coffee in a glass from a beer.
  *
  * Bump [MODEL_VERSION] when the model, the heads, or the preprocessing
  * changes. Thresholds live in the app's FlagPolicy, not here.
  */
 internal object AlcoholGamblingVersions {
     const val ID = "tahir-alcohol-gambling"
-    const val MODEL_VERSION = "effnet-lite2-int8-openimages-heads-v2-squash260"
+    const val MODEL_VERSION = "effnetv2-b2-dynint8-openimages-heads-v3-squash260"
 
-    const val MODEL_ASSET = "alcohol_gambling_effnet_lite2_int8.tflite"
-    const val MODEL_SHA256 = "2d2e3926ebef149e1f79476dd136a624e19e43d66e8e0a4374a7b637407b6567"
-    const val MODEL_BYTE_SIZE = 7_165_461L
+    const val MODEL_ASSET = "alcohol_gambling_effnetv2_b2_dynint8.tflite"
+    const val MODEL_SHA256 = "6f02cf9970443dec388ccfdd2a4117889faa7d8730baf6d6524153e4a72945a7"
+    const val MODEL_BYTE_SIZE = 9_694_248L
 
     const val HEADS_ASSET = "alcohol_gambling_heads.bin"
-    const val HEADS_SHA256 = "5a5488dce4af9cec425865731cb40ac9ead9fbe9b692229f3338c226fc12de3d"
+    const val HEADS_SHA256 = "7e638a9c126f377cff3d90be7519336b4795d1d5d64859f357aa7686ebeef51e"
 
     const val INPUT_SIZE = 260
-    const val FEATURES = 1280
+    const val FEATURES = 1408
 }
 
 /**
  * Two logistic heads over the feature vector. The asset holds little-endian
- * float32 values: alcohol weights (1280), alcohol bias, gambling weights
- * (1280), gambling bias.
+ * float32 values: alcohol weights (1408), alcohol bias, gambling weights
+ * (1408), gambling bias.
  */
 internal class AlcoholGamblingHeads(
     private val alcoholWeights: FloatArray,
@@ -74,24 +76,19 @@ internal class AlcoholGamblingHeads(
 }
 
 internal object AlcoholGamblingMath {
-    /** ARGB pixels to the model's uint8 RGB input, row by row. Alpha is dropped. */
+    /**
+     * ARGB pixels to the model's float RGB input in 0..255, row by row
+     * (NHWC). Alpha is dropped. [out] must use the platform byte order.
+     */
     fun packRgb(pixels: IntArray, out: ByteBuffer) {
-        require(out.capacity() >= pixels.size * 3) { "input buffer too small" }
+        require(out.capacity() >= pixels.size * 3 * Float.SIZE_BYTES) { "input buffer too small" }
         out.clear()
         for (pixel in pixels) {
-            out.put(((pixel shr 16) and 0xFF).toByte())
-            out.put(((pixel shr 8) and 0xFF).toByte())
-            out.put((pixel and 0xFF).toByte())
+            out.putFloat(((pixel shr 16) and 0xFF).toFloat())
+            out.putFloat(((pixel shr 8) and 0xFF).toFloat())
+            out.putFloat((pixel and 0xFF).toFloat())
         }
         out.rewind()
-    }
-
-    /** int8 output to floats: (q - zeroPoint) * scale. */
-    fun dequantize(quantized: ByteBuffer, scale: Float, zeroPoint: Int, out: FloatArray) {
-        quantized.rewind()
-        for (i in out.indices) {
-            out[i] = (quantized.get().toInt() - zeroPoint) * scale
-        }
     }
 }
 
