@@ -74,10 +74,10 @@ class VideoFramesTest {
 
     @Test
     fun aFlaggedFrameListsTheVideoInItsListAndInVideos() {
-        val signals = ImageSignals(nsfw = nsfw(0.60f), labels = labels())
+        val signals = ImageSignals(nsfw = nsfw(0.80f), labels = labels())
         val decision = FlagPolicy.decideVideo(signals)
         assertEquals(ScanCategory.Video, decision.category)
-        assertEquals(0.60f, decision.confidence, 0.0001f)
+        assertEquals(0.80f, decision.confidence, 0.0001f)
         assertEquals("marqo-nsfw-384|marqo-v1", decision.modelVersion)
         assertEquals(setOf(MediaCategory.Immodest, MediaCategory.Videos), FlagPolicy.videoCategories(signals))
     }

@@ -38,7 +38,10 @@ internal data class ImageSignals(
     val labels: DetectionResult? = null,
     val alcoholGambling: DetectionResult? = null,
     val anime: DetectionResult? = null,
-    /** Only measured when [anime] passed [FlagPolicy.ANIME_THRESHOLD]; null otherwise or on failure. */
+    /**
+     * Only measured when [FlagPolicy.needsTextCheck] said so (an anime
+     * candidate or a possible Nudity/Suggestive hit); null otherwise or on failure.
+     */
     val text: DetectionResult? = null,
     /** True when the item sits in the phone's own camera folder ([FlagPolicy.isCameraFolder]). */
     val cameraFolder: Boolean = false,
@@ -72,8 +75,9 @@ internal data class FlagDecision(
  * with the number. Changing a number here does not change [modelVersion].
  *
  * Sensitive is an NSFW probability at or above [SENSITIVE_NSFW]. Immodest is
- * the same score at or above [IMMODEST_NSFW] (the model is at least as sure
- * it is NSFW as SFW). Those two are the [NudityStrictness.Balanced] cutoffs.
+ * the same score at or above [IMMODEST_NSFW]. Those two are the
+ * [NudityStrictness.Balanced] cutoffs. A photo that looks like a page, a
+ * screenshot, or a drawing is judged more strictly: see [isPageOrDrawing].
  * The settings screen can pick another level; [thresholds] maps each level
  * to its pair. A scan passes one pair to [decide] and [categories] for the
  * whole pass. The level is not part of [FlagDecision.modelVersion];
@@ -97,8 +101,38 @@ internal data class FlagDecision(
  * that keep screenshots, text images, and edited photos of people out.
  */
 internal object FlagPolicy {
-    const val SENSITIVE_NSFW = 0.85f
-    const val IMMODEST_NSFW = 0.50f
+    /**
+     * Balanced cutoffs for the Marqo NSFW score. The model was trained with
+     * label smoothing, so its score tops out near 0.955: nothing in 5,300
+     * Open Images and synthetic test pictures scored higher. The old pair,
+     * 0.85 and 0.50 (the point where the model leans NSFW at all), sat low in
+     * that range. On public safe pictures (2026-12-05, tools/nsfw-check),
+     * moving to 0.90 and 0.75 plus [isPageOrDrawing] cut Suggestive or Nudity
+     * hits on people photos from 3.2% to 1.7%, feet from 21% to 11%, anime
+     * from 5.3% to 1.3%, and synthetic chat screenshots from 19% to 1.3%.
+     * Swimwear photos, which Suggestive should catch, went from 31% to 21%.
+     * Real nudity was not measured (no test set); it is expected to score
+     * near the 0.95 ceiling.
+     */
+    const val SENSITIVE_NSFW = 0.90f
+    const val IMMODEST_NSFW = 0.75f
+
+    /**
+     * A picture that [isPageOrDrawing] is never Suggestive, and is Nudity
+     * only at this score or above (or the level's own Nudity cutoff, if that
+     * is higher). Anime drawings, text images, and screenshots made most of
+     * the false alarms on the A56, and an anime picture is already listed
+     * under Anime for review.
+     */
+    const val PAGE_OR_DRAWING_NSFW = 0.93f
+
+    /**
+     * The text check also runs when the NSFW score reaches this, the lowest
+     * Suggestive cutoff of any level ([NudityStrictness.Strict]), so a text
+     * screenshot can be recognised before it is flagged. Few photos score
+     * this high, so the slow check stays rare.
+     */
+    const val TEXT_CHECK_NSFW = 0.50f
     const val LABEL_THRESHOLD = 0.70f
     const val MONEY_WEIGHT = 0f
 
@@ -123,8 +157,10 @@ internal object FlagPolicy {
      * v4: EfficientNetV2-B2 feature model.
      * v5: alcohol head retrained with 4,500 people photos (fewer selfies).
      * v6: TinyCLIP feature model (fewer pools, vans, and building sites).
+     * v7: stricter Nudity/Suggestive cutoffs; pages, screenshots, and anime
+     * drawings need a higher NSFW score.
      */
-    const val PHOTO_RULES_VERSION = 6
+    const val PHOTO_RULES_VERSION = 7
 
     /**
      * Anime probability at or above this lists the photo under Anime.
@@ -187,14 +223,15 @@ internal object FlagPolicy {
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
 
     /**
-     * First-pass numbers, like the Balanced pair. The accuracy check on the
-     * labeled set is where they get tuned. The debug labeler keeps a copy of
-     * every pair in `AppCutoffs`; `AppCutoffsMirrorTest` fails until both match.
+     * One pair per level, all below the model's ~0.955 ceiling (the old
+     * Relaxed 0.95 almost never fired). See [SENSITIVE_NSFW] for how the
+     * pairs were picked. The debug labeler keeps a copy of every pair in
+     * `AppCutoffs`; `AppCutoffsMirrorTest` fails until both match.
      */
     fun thresholds(strictness: NudityStrictness): NudityThresholds = when (strictness) {
-        NudityStrictness.Relaxed -> NudityThresholds(sensitive = 0.95f, immodest = 0.70f)
+        NudityStrictness.Relaxed -> NudityThresholds(sensitive = 0.93f, immodest = 0.85f)
         NudityStrictness.Balanced -> BALANCED
-        NudityStrictness.Strict -> NudityThresholds(sensitive = 0.70f, immodest = 0.35f)
+        NudityStrictness.Strict -> NudityThresholds(sensitive = 0.80f, immodest = TEXT_CHECK_NSFW)
     }
 
     /**
@@ -215,15 +252,19 @@ internal object FlagPolicy {
     const val AUDIO_RULE = "audio-manual-review|v2"
     const val NONE = "none"
 
-    fun decide(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision {
+    fun decide(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision =
+        decide(signals, nudity, photo = true)
+
+    private fun decide(signals: ImageSignals, nudity: NudityThresholds, photo: Boolean): FlagDecision {
         val nsfw = signals.nsfw
         if (nsfw != null) {
             val score = nsfw.scores[MarqoNsfwDetector.LABEL_NSFW] ?: 0f
-            if (DetectionScoring.exceeds(score, nudity.sensitive)) {
-                return FlagDecision(ScanCategory.Sensitive, score, DetectionScoring.reviewIdentity(nsfw))
-            }
-            if (DetectionScoring.exceeds(score, nudity.immodest)) {
-                return FlagDecision(ScanCategory.Immodest, score, DetectionScoring.reviewIdentity(nsfw))
+            when (nudityBand(signals, nudity, photo)) {
+                ScanCategory.Sensitive ->
+                    return FlagDecision(ScanCategory.Sensitive, score, DetectionScoring.reviewIdentity(nsfw))
+                ScanCategory.Immodest ->
+                    return FlagDecision(ScanCategory.Immodest, score, DetectionScoring.reviewIdentity(nsfw))
+                else -> Unit
             }
         }
         val vice = alcoholOrGambling(signals)
@@ -241,11 +282,14 @@ internal object FlagPolicy {
     }
 
     /** Collects all image matches. Each NSFW score belongs to at most one band. */
-    fun categories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> = buildSet {
-        val nsfw = signals.nsfw?.scores?.get(MarqoNsfwDetector.LABEL_NSFW) ?: 0f
-        when {
-            DetectionScoring.exceeds(nsfw, nudity.sensitive) -> add(MediaCategory.Sensitive)
-            DetectionScoring.exceeds(nsfw, nudity.immodest) -> add(MediaCategory.Immodest)
+    fun categories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> =
+        categories(signals, nudity, photo = true)
+
+    private fun categories(signals: ImageSignals, nudity: NudityThresholds, photo: Boolean): Set<MediaCategory> = buildSet {
+        when (nudityBand(signals, nudity, photo)) {
+            ScanCategory.Sensitive -> add(MediaCategory.Sensitive)
+            ScanCategory.Immodest -> add(MediaCategory.Immodest)
+            else -> Unit
         }
 
         if (alcoholOrGambling(signals) != null) add(MediaCategory.Experimental)
@@ -268,7 +312,7 @@ internal object FlagPolicy {
      * [ScanCategory.Unflagged] with [NONE] when no frame matched.
      */
     fun decideVideo(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision {
-        val decision = decide(signals.copy(faces = null), nudity)
+        val decision = decide(signals.copy(faces = null), nudity, photo = false)
         if (decision.category == ScanCategory.Unflagged) return decision
         return decision.copy(category = ScanCategory.Video)
     }
@@ -280,7 +324,7 @@ internal object FlagPolicy {
      * under Anime and Videos; its row stays Unflagged, as for a photo.
      */
     fun videoCategories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> {
-        val matched = categories(signals.copy(faces = null), nudity)
+        val matched = categories(signals.copy(faces = null), nudity, photo = false)
         return if (matched.isEmpty()) matched else matched + MediaCategory.Videos
     }
 
@@ -310,9 +354,54 @@ internal object FlagPolicy {
         return null
     }
 
-    /** True when the classifier should run the text check: the anime score alone qualifies. */
-    fun needsTextCheck(anime: DetectionResult?): Boolean =
-        DetectionScoring.exceeds(anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f, ANIME_THRESHOLD)
+    /**
+     * [ScanCategory.Sensitive], [ScanCategory.Immodest], or null for the NSFW
+     * score. For a photo that [isPageOrDrawing], Suggestive is skipped and
+     * Nudity needs [PAGE_OR_DRAWING_NSFW]. Videos skip that rule: their
+     * signals are merged from several frames ([VideoFrames.merge]), so one
+     * anime frame must not lower the bar for another frame.
+     */
+    private fun nudityBand(signals: ImageSignals, nudity: NudityThresholds, photo: Boolean): ScanCategory? {
+        val score = signals.nsfw?.scores?.get(MarqoNsfwDetector.LABEL_NSFW) ?: return null
+        if (photo && isPageOrDrawing(signals)) {
+            val cutoff = max(nudity.sensitive, PAGE_OR_DRAWING_NSFW)
+            return if (DetectionScoring.exceeds(score, cutoff)) ScanCategory.Sensitive else null
+        }
+        return when {
+            DetectionScoring.exceeds(score, nudity.sensitive) -> ScanCategory.Sensitive
+            DetectionScoring.exceeds(score, nudity.immodest) -> ScanCategory.Immodest
+            else -> null
+        }
+    }
+
+    /**
+     * True for a picture the NSFW model often misreads: an anime-style
+     * drawing outside the camera folder ([ANIME_THRESHOLD]), a mostly
+     * one-colour picture ([FLAT_COLOR_LIMIT]), something ML Kit sees as a
+     * screen or a page ([SCREEN_THRESHOLD]), or a picture with a lot of text
+     * ([TEXT_AREA_LIMIT], [TEXT_CHARS_LIMIT]). The same checks as [isAnime],
+     * used the other way round. A camera-folder photo is a real photo, so a
+     * high anime score there does not count.
+     */
+    fun isPageOrDrawing(signals: ImageSignals): Boolean {
+        val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f
+        if (!signals.cameraFolder && DetectionScoring.exceeds(anime, ANIME_THRESHOLD)) return true
+        if (DetectionScoring.exceeds(signals.flatShare ?: 0f, FLAT_COLOR_LIMIT)) return true
+        val screen = signals.labels?.scores?.get(LabelCategories.SCREEN) ?: 0f
+        if (DetectionScoring.exceeds(screen, SCREEN_THRESHOLD)) return true
+        val text = signals.text?.scores ?: return false
+        return DetectionScoring.exceeds(text[TextAmount.TEXT_AREA] ?: 0f, TEXT_AREA_LIMIT) ||
+            DetectionScoring.exceeds(text[TextAmount.TEXT_CHARS] ?: 0f, TEXT_CHARS_LIMIT)
+    }
+
+    /**
+     * True when the classifier should run the text check: an anime candidate
+     * ([ANIME_THRESHOLD]), or an NSFW score at [TEXT_CHECK_NSFW] or above, so
+     * [isPageOrDrawing] can spot a text screenshot before it is flagged.
+     */
+    fun needsTextCheck(anime: DetectionResult?, nsfw: DetectionResult? = null): Boolean =
+        DetectionScoring.exceeds(anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f, ANIME_THRESHOLD) ||
+            DetectionScoring.exceeds(nsfw?.scores?.get(MarqoNsfwDetector.LABEL_NSFW) ?: 0f, TEXT_CHECK_NSFW)
 
     /**
      * Anime when the anime score reaches [ANIME_THRESHOLD], the item is not in

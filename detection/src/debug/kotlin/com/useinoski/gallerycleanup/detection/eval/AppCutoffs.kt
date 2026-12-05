@@ -2,7 +2,10 @@ package com.useinoski.gallerycleanup.detection.eval
 
 /**
  * Copies of the numbers the app's scan uses, so the labeler scores and judges
- * a photo the way a scan does.
+ * a photo the way a scan does. The scan's stricter rule for pages,
+ * screenshots, and drawings (`FlagPolicy.isPageOrDrawing`) is not copied:
+ * the labeler judges the NSFW score alone, so it can show more false alarms
+ * than a scan, never fewer.
  *
  * `:detection` cannot see `:app`, so these are copies. `AppCutoffsMirrorTest`
  * in `:app` fails when they drift from `FlagPolicy.thresholds` or
@@ -16,9 +19,9 @@ object AppCutoffs {
 
     /** One pair per `NudityStrictness` level, keyed by its stored id. */
     val levels: List<LevelCutoffs> = listOf(
-        LevelCutoffs(level = "relaxed", sensitive = 0.95f, immodest = 0.70f),
-        LevelCutoffs(level = "balanced", sensitive = 0.85f, immodest = 0.50f),
-        LevelCutoffs(level = "strict", sensitive = 0.70f, immodest = 0.35f),
+        LevelCutoffs(level = "relaxed", sensitive = 0.93f, immodest = 0.85f),
+        LevelCutoffs(level = "balanced", sensitive = 0.90f, immodest = 0.75f),
+        LevelCutoffs(level = "strict", sensitive = 0.80f, immodest = 0.50f),
     )
 }
 

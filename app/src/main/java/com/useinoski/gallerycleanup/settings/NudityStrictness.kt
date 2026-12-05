@@ -13,7 +13,7 @@ enum class NudityStrictness(val id: String) {
     /** Flags fewer photos. Only clear cases. */
     Relaxed("relaxed"),
 
-    /** The original cutoffs. */
+    /** The default. */
     Balanced("balanced"),
 
     /** Flags more photos. Expect more false alarms. */
