@@ -5,6 +5,7 @@ import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
+import com.useinoski.gallerycleanup.settings.optInCategories
 
 internal const val GALLERY_PREFS = "gallery_cleanup"
 
@@ -60,14 +61,32 @@ class GalleryPreferences(
 
     private fun asked(): Set<String> = prefs.getStringSet(KEY_ASKED, emptySet()).orEmpty().toSet()
 
-    /** Stored as [MediaCategory.id]. An id this build does not know is ignored. */
-    override fun hiddenCategories(): Set<MediaCategory> =
-        hiddenIds().mapNotNullTo(LinkedHashSet()) { id -> MediaCategory.fromId(id) }
+    /**
+     * Stored as [MediaCategory.id]. An id this build does not know is ignored.
+     * The [optInCategories] are the other way round: they are hidden unless
+     * their id is in the shown set, so a fresh install and an upgrade both
+     * start with them off.
+     */
+    override fun hiddenCategories(): Set<MediaCategory> {
+        val hidden = hiddenIds().mapNotNullTo(LinkedHashSet()) { id -> MediaCategory.fromId(id) }
+        hidden -= optInCategories
+        val shownOptIn = shownOptInIds()
+        optInCategories.filterTo(hidden) { category -> category.id !in shownOptIn }
+        return hidden
+    }
 
     override fun setCategoryShown(category: MediaCategory, shown: Boolean) {
+        if (category in optInCategories) {
+            val ids = if (shown) shownOptInIds() + category.id else shownOptInIds() - category.id
+            prefs.edit().putStringSet(KEY_SHOWN_OPT_IN, ids).commit()
+            return
+        }
         val ids = if (shown) hiddenIds() - category.id else hiddenIds() + category.id
         prefs.edit().putStringSet(KEY_HIDDEN_CATEGORIES, ids).commit()
     }
+
+    private fun shownOptInIds(): Set<String> =
+        prefs.getStringSet(KEY_SHOWN_OPT_IN, emptySet()).orEmpty().toSet()
 
     private fun hiddenIds(): Set<String> =
         prefs.getStringSet(KEY_HIDDEN_CATEGORIES, emptySet()).orEmpty().toSet()
@@ -115,6 +134,7 @@ class GalleryPreferences(
         const val KEY_VIDEO = "video_scanning_enabled"
         const val KEY_ASKED = "asked_permissions"
         const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
+        const val KEY_SHOWN_OPT_IN = "shown_opt_in_categories"
         const val KEY_NUDITY_STRICTNESS = "nudity_strictness"
         const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
         const val KEY_PHOTO_RULES_SCORED = "photo_rules_scored"

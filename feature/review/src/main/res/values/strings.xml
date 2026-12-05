@@ -25,6 +25,8 @@
     <string name="review_category_nudity">Nudity</string>
     <string name="review_category_suggestive">Suggestive</string>
     <string name="review_category_people">People</string>
+    <string name="review_category_women">Women</string>
+    <string name="review_category_men">Men</string>
     <string name="review_category_screenshots">Screenshots</string>
     <string name="review_category_videos">Videos</string>
     <string name="review_category_chat_images">Chat images</string>
