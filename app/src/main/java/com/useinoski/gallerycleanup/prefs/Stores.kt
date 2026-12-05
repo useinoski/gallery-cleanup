@@ -34,6 +34,15 @@ class MemoryVideoScanStore(private var enabled: Boolean = true) : VideoScanStore
 }
 
 /**
+ * Which anime model the stored photo rows were checked with. Null means the
+ * rows predate the anime check, so every photo needs one more look.
+ */
+interface AnimeScanStore {
+    fun scoredAnimeModel(): String?
+    fun markAnimeModelScored(model: String)
+}
+
+/**
  * Which system dialogs have already been shown.
  * Android uses the same "do not show rationale" signal for "never asked" and
  * "permanently denied". This flag is how those two are told apart.

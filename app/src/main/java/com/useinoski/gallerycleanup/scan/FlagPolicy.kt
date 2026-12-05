@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.scan
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.DetectionScoring
+import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
@@ -33,6 +34,7 @@ internal data class ImageSignals(
     val nsfw: DetectionResult? = null,
     val faces: DetectionResult? = null,
     val labels: DetectionResult? = null,
+    val anime: DetectionResult? = null,
 )
 
 /**
@@ -71,12 +73,45 @@ internal data class FlagDecision(
  * gambling. A face count at or above 1 is People, which is the manual-review
  * route the face detector describes. Screenshot and chat-image paths and
  * meme scores have no effect on the review decision.
+ *
+ * Anime is a list of its own ([MediaCategory.Anime]) from [categories] only.
+ * It has no [ScanCategory], so [decide] ignores it: a drawing that matched
+ * nothing else is stored as Unflagged and still listed under Anime through
+ * its `item_category` row. The cutoff is [ANIME_THRESHOLD], and a picture
+ * ML Kit sees as a screen or text ([SCREEN_THRESHOLD]) is left out.
  */
 internal object FlagPolicy {
     const val SENSITIVE_NSFW = 0.85f
     const val IMMODEST_NSFW = 0.50f
     const val LABEL_THRESHOLD = 0.70f
     const val MONEY_WEIGHT = 0f
+
+    /**
+     * Anime probability at or above this lists the photo under Anime.
+     * Higher than an even split on purpose: the model is sure of most
+     * pictures (scores near 0 or 1), and a borderline score is more often a
+     * filtered selfie or a game screenshot than a drawing. Tune it from
+     * real phones, like the nudity cutoffs.
+     */
+    const val ANIME_THRESHOLD = 0.80f
+
+    /**
+     * A picture whose ML Kit screen-or-paper score ([LabelCategories.SCREEN])
+     * is at or above this is not listed under Anime. The anime model only
+     * knows "drawn" and "camera photo", so on the A56 (2026-12-05) chat
+     * screenshots and text images filled most of a 587-picture Anime list.
+     * Low on purpose: ML Kit only returns these labels when it sees a
+     * screen or a page, and a missed anime screenshot costs less than a
+     * list full of chats.
+     */
+    const val SCREEN_THRESHOLD = 0.50f
+
+    /**
+     * Bump when the anime rule changes (cutoffs, the screen filter), so
+     * [AnimeRescan] checks every photo once more.
+     * v2: screens and text images are left out.
+     */
+    const val ANIME_RULES_VERSION = 2
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -160,6 +195,12 @@ internal object FlagPolicy {
 
         val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
         if (DetectionScoring.exceeds(faces, FACE_THRESHOLD)) add(MediaCategory.People)
+
+        val anime = signals.anime?.scores?.get(AnimeStyleDetector.LABEL_ANIME) ?: 0f
+        val screen = signals.labels?.scores?.get(LabelCategories.SCREEN) ?: 0f
+        if (DetectionScoring.exceeds(anime, ANIME_THRESHOLD) && !DetectionScoring.exceeds(screen, SCREEN_THRESHOLD)) {
+            add(MediaCategory.Anime)
+        }
     }
 
     /**
@@ -180,7 +221,8 @@ internal object FlagPolicy {
     /**
      * Review lists for a video. The frame matches (no People, see
      * [decideVideo]) plus [MediaCategory.Videos] when any matched, so the
-     * Videos list holds flagged videos only.
+     * Videos list holds flagged videos only. An anime frame lists the video
+     * under Anime and Videos; its row stays Unflagged, as for a photo.
      */
     fun videoCategories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> {
         val matched = categories(signals.copy(faces = null), nudity)

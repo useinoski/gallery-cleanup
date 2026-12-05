@@ -2,8 +2,10 @@ package com.useinoski.gallerycleanup.prefs
 
 import android.content.Context
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,6 +25,19 @@ class ReviewSettingsPreferencesTest {
         assertEquals(emptySet<MediaCategory>(), prefs.hiddenCategories())
         assertEquals(NudityStrictness.Balanced, prefs.nudityStrictness())
         assertEquals(NudityStrictness.Balanced, prefs.scoredNudityStrictness())
+    }
+
+    @Test
+    fun onboardingMarksTheAnimeModelScoredSoAFreshInstallDoesNotRescan() {
+        val upgraded = GalleryPreferences(shared)
+        // An install that finished onboarding before the anime check has no value.
+        assertNull(upgraded.scoredAnimeModel())
+
+        upgraded.setComplete()
+        assertEquals(AnimeRescan.CURRENT, GalleryPreferences(shared).scoredAnimeModel())
+
+        upgraded.markAnimeModelScored("newer-model")
+        assertEquals("newer-model", GalleryPreferences(shared).scoredAnimeModel())
     }
 
     @Test

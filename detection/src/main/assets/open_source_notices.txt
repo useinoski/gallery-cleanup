@@ -42,8 +42,27 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    Project: https://ai.google.dev/edge/litert
    Artifacts: com.google.ai.edge.litert:litert:1.4.2 and litert-gpu:1.4.2
 
-   On-device runtime for the Marqo model, including the GPU delegate and the
-   NNAPI delegate. The CPU path uses XNNPACK, which is part of the same runtime.
+   On-device runtime for the Marqo model and the anime model, including the
+   GPU delegate and the NNAPI delegate. The CPU path uses XNNPACK, which is
+   part of the same runtime.
+
+5. deepghs anime_real_cls (mobilenetv3_v1.4_dist)
+   License: OpenRAIL
+   Source: https://huggingface.co/deepghs/anime_real_cls
+   License family: https://huggingface.co/blog/open_rail
+   File in this app: anime_real_mobilenetv3_v1_4_fp32.tflite
+   SHA-256: 0b81561b7ad13cdafec0d28a7d008a073e7c6f02a87e91afda1c217122e66b67
+
+   A MobileNetV3 classifier that tells anime and other drawn pictures from
+   real photos. The model card lists the license as OpenRAIL. This app ships
+   an unmodified float32 LiteRT conversion of those weights. OpenRAIL
+   licenses allow use and redistribution but carry use-based restrictions;
+   those restrictions pass on to anyone who reuses the model file. Tahir
+   uses it only to sort the phone owner's own pictures, on the phone.
+
+   Like any classifier, it can be wrong. A 3D render, a game screenshot, or
+   a flat graphic can score as anime. The app lists the picture for review
+   and does not delete anything by itself.
 
 Apache License 2.0, for the Marqo weights and for LiteRT
 ---------------------------------------------------------

@@ -9,8 +9,9 @@ On-device image detectors behind `MediaDetector`. Nothing in this module opens a
 | `MarqoNsfwDetector` | `marqo-nsfw-384` | `NSFW` and `SFW` probabilities. Softmax of the model's two logits. |
 | `FaceCountDetector` | `mlkit-face-count` | `face_count`. A count, not a probability and not an identity. |
 | `ImageLabelCategoryDetector` | `mlkit-image-labels-v1` | `alcohol`, `gambling`, `money`. `meme` only when the caller asks. |
+| `AnimeStyleDetector` | `anime-real-cls` | `anime` and `real` probabilities, straight from the model's softmax. |
 
-`inputSizePx` is 384 for the Marqo model and 0 for the other two. 0 means "do not squash this into a square". Every detector scales the bitmap itself. The bitmap handed to `classify` must already be upright.
+`inputSizePx` is 384 for the Marqo and anime models and 0 for the other two. 0 means "do not squash this into a square". Every detector scales the bitmap itself. The bitmap handed to `classify` must already be upright.
 
 `DetectionResult.modelVersion` names the model and the preprocessing. It does not name the decision threshold. `DetectionScoring.categoryExceeds` compares a stored score with a threshold the caller passes in. There is no default threshold.
 
@@ -27,6 +28,17 @@ On-device image detectors behind `MediaDetector`. Nothing in this module opens a
 Preprocessing follows the same config: center square (`crop_pct` 1.0, `crop_mode` center), RGB, `(pixel / 255 - 0.5) / 0.5`. Android's filtered scale is bilinear. The config asks for bicubic. That gap is left for the threshold tuning pass.
 
 The interpreter is created once and reused. It tries the GPU delegate, then NNAPI, then CPU with XNNPACK. `backendName` says which one ran. That name is not part of `modelVersion`.
+
+## Anime model
+
+`src/main/assets/anime_real_mobilenetv3_v1_4_fp32.tflite` is [deepghs/anime_real_cls](https://huggingface.co/deepghs/anime_real_cls) `mobilenetv3_v1.4_dist` (MobileNetV3-Large, 4.2M parameters, OpenRAIL). The model card reports 98.8% accuracy on its own anime/real test set. It was converted from the ONNX file with onnx2tf 2.6.9 (`-b 1 -kat input`), float32, and matches ONNX Runtime to within 1e-6:
+
+- input `input`: float32, NCHW, `[1, 3, 384, 384]`
+- output `output`: float32 probabilities (softmax is in the graph), `[1, 2]`, index 0 `anime`, index 1 `real`
+
+Preprocessing follows dghs-imgutils: transparent pixels on white, the whole picture squashed to 384x384 (no crop), RGB, `(pixel / 255 - 0.5) / 0.5`. It runs on the CPU with XNNPACK only. The int8 dynamic-range conversion gave the same output for every image and the float16 one wants float16 input, so both were dropped. Smaller files are possible later.
+
+Real photos (scikit-image samples: astronaut, cat, coffee, rocket, motorcycle) scored 0.01 to 0.03. Flat graphics score high: the synthetic landscape test image scored 0.96 and a horse silhouette 0.97. Expect wallpapers, stickers and some game screenshots in the Anime list.
 
 ## ML Kit
 
@@ -53,4 +65,4 @@ Label names were checked against the published base-model list. Alcohol is Alcoh
 ./gradlew :detection:connectedDebugAndroidTest
 ```
 
-`test` is JVM only. It covers the label map, the score and threshold rules, the version strings, and the hash of the `.tflite` file. `connectedDebugAndroidTest` needs a phone. It runs all three detectors on `src/androidTest/assets/benign_landscape.png` and checks the test process has no network permission.
+`test` is JVM only. It covers the label map, the score and threshold rules, the version strings, and the hash of the `.tflite` file. `connectedDebugAndroidTest` needs a phone. It runs all four detectors on `src/androidTest/assets/benign_landscape.png` and checks the test process has no network permission.

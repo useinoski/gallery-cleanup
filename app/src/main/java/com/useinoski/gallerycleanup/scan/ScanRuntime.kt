@@ -61,6 +61,7 @@ internal object ScanRuntime {
                 appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
             )
             val nudity = NudityRescore(preferences)
+            val anime = AnimeRescan(preferences)
             val observer = DetectionBatchObserver(
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
@@ -90,7 +91,9 @@ internal object ScanRuntime {
             val rescan = PendingRescan(
                 records = records,
                 runs = results,
-                currentModelVersions = nudity.rescanVersions(classifier.currentModelVersions()),
+                currentModelVersions = anime.rescanVersions(
+                    nudity.rescanVersions(classifier.currentModelVersions()),
+                ),
                 resolvePresent = results::presentItems,
                 observer = observer,
             )
@@ -100,6 +103,7 @@ internal object ScanRuntime {
                 afterPass = {
                     rescan.afterPass()
                     nudity.afterRescan(results)
+                    anime.afterRescan(results)
                 },
                 runs = results,
             )

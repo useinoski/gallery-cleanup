@@ -37,10 +37,20 @@ object LabelCategories {
     const val MONEY = "money"
     const val MEME = "meme"
 
+    /**
+     * Screens and text: phone screenshots, web pages, and photos of paper.
+     * Not a review list. The anime check uses it to leave chat screenshots
+     * and text images out of the Anime list, because the anime model reads
+     * anything that is not a camera photo as drawn. Comics and Poster are
+     * not here: a manga page or an anime poster should stay in Anime.
+     */
+    const val SCREEN = "screen"
+
     val alcoholLabels: Set<String> = setOf("Alcohol", "Wine", "Bar", "Nightclub")
     val gamblingLabels: Set<String> = setOf("Casino")
     val moneyLabels: Set<String> = setOf("Money")
     val memeLabels: Set<String> = setOf("Screenshot", "Comics", "Poster")
+    val screenLabels: Set<String> = setOf("Screenshot", "Web page", "Menu", "Receipt", "Newspaper", "Paper")
 
     /** Not in the base model. Present so a test can lock that we do not map them. */
     val outOfScopeLabels: Set<String> = setOf(
@@ -56,6 +66,7 @@ object LabelCategories {
             ALCOHOL to maxConfidence(labels, alcoholLabels),
             GAMBLING to maxConfidence(labels, gamblingLabels),
             MONEY to maxConfidence(labels, moneyLabels),
+            SCREEN to maxConfidence(labels, screenLabels),
         )
         if (includeMemeHint) {
             mapped[MEME] = maxConfidence(labels, memeLabels)
@@ -90,7 +101,8 @@ object LabelCategories {
 internal object LabelScanVersion {
     const val ID = "mlkit-image-labels-v1"
     const val ARTIFACT = "17.0.9"
-    const val PIPELINE_VERSION = 2
+    // v3: adds the SCREEN score.
+    const val PIPELINE_VERSION = 3
     const val DEFAULT_MAX_LONG_SIDE_PX = 640
     const val DEFAULT_CONFIDENCE_FLOOR = 0f
 

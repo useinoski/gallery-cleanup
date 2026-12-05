@@ -32,6 +32,7 @@ internal object VideoFrames {
         nsfw = mergeResults(frames.mapNotNull { it.nsfw }),
         faces = mergeResults(frames.mapNotNull { it.faces }),
         labels = mergeResults(frames.mapNotNull { it.labels }),
+        anime = mergeResults(frames.mapNotNull { it.anime }),
     )
 
     private fun mergeResults(results: List<DetectionResult>): DetectionResult? {

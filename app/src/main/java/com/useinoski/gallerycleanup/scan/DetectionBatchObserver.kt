@@ -249,15 +249,15 @@ internal class DetectionBatchObserver(
     private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =
         when (type) {
             MediaType.Video -> {
-                // Faces are not used for videos, so only these two must be present.
+                // Faces are not used for videos, so only these three must be present.
                 val video = checkNotNull(signals)
-                if (video.nsfw == null || video.labels == null) null
+                if (video.nsfw == null || video.labels == null || video.anime == null) null
                 else FlagPolicy.videoCategories(video, nudity)
             }
             MediaType.Audio -> emptySet()
             MediaType.Image -> {
                 val image = checkNotNull(signals)
-                if (image.nsfw == null || image.faces == null || image.labels == null) null
+                if (image.nsfw == null || image.faces == null || image.labels == null || image.anime == null) null
                 else FlagPolicy.categories(image, nudity)
             }
         }
