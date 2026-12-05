@@ -95,11 +95,13 @@ internal object FlagPolicy {
 
     /**
      * Anime probability at or above this lists the photo under Anime.
-     * v3 used 0.95 and lost anime pictures on the A56; on ~1,000 Open Images
-     * pictures 0.90 keeps as many anime pictures as 0.80 did while the
-     * other filters below remove screenshots and text images.
+     * Real anime drawings score near 1. Designed graphics (posters, Arabic
+     * event flyers, magazine covers, 3D renders) and many western cartoons
+     * land between 0.85 and 0.97, and their text is often in a script the
+     * text check cannot read. Six such flyers from the A56 (2026-12-05)
+     * scored 0.87 to 0.97 here, so 0.97 leaves them out.
      */
-    const val ANIME_THRESHOLD = 0.90f
+    const val ANIME_THRESHOLD = 0.97f
 
     /**
      * A picture with this share of its pixels in one colour or more is a
@@ -144,8 +146,9 @@ internal object FlagPolicy {
      * v3: cutoff 0.95, 0.99 with a real face, text measured by ML Kit OCR.
      * v4: cutoff 0.90, no face rule, camera folder and one-colour pictures
      * left out, an Anime picture is no longer also listed under People.
+     * v5: cutoff 0.97 (posters and flyers scored 0.87 to 0.97).
      */
-    const val ANIME_RULES_VERSION = 4
+    const val ANIME_RULES_VERSION = 5
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)

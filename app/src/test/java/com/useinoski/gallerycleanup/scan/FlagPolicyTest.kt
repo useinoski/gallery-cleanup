@@ -127,7 +127,7 @@ class FlagPolicyTest {
         val photo = ImageSignals(anime = anime(Math.nextDown(FlagPolicy.ANIME_THRESHOLD)))
         assertTrue(FlagPolicy.categories(photo).isEmpty())
 
-        val nudeDrawing = ImageSignals(nsfw = nsfw(0.95f), anime = anime(0.95f))
+        val nudeDrawing = ImageSignals(nsfw = nsfw(0.95f), anime = anime(0.99f))
         assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Anime), FlagPolicy.categories(nudeDrawing))
         assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(nudeDrawing).category)
     }
