@@ -8,6 +8,7 @@ import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
+import com.useinoski.gallerycleanup.detection.music.MusicDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.detection.text.TextAmountDetector
 import com.useinoski.gallerycleanup.model.MediaItem
@@ -19,7 +20,8 @@ import kotlinx.coroutines.withContext
 /**
  * Runs the five on-device detectors (NSFW, faces, labels, alcohol/gambling,
  * anime) on one upright, downscaled bitmap.
- * A video is scored from a few sampled frames instead (all but faces).
+ * A video is scored from a few sampled frames instead (all but faces), and
+ * its sound track goes through the music check ([listen]), as do audio files.
  *
  * The detectors are created once for the scan and reused across its batches.
  * Loading the LiteRT model on every batch would dominate the scan. Each
@@ -56,6 +58,8 @@ internal class OnDeviceImageClassifier(
     private val alcoholGambling = AlcoholGamblingDetector(appContext)
     private val anime = AnimeStyleDetector(appContext)
     private val text = TextAmountDetector(appContext)
+    private val music = MusicDetector(appContext)
+    private val audioClips = ContentUriAudioClipReader(appContext)
 
     suspend fun classify(item: MediaItem): ImageSignals {
         if (item.type == MediaType.Video) return classifyVideo(item)
@@ -111,7 +115,28 @@ internal class OnDeviceImageClassifier(
         } finally {
             for (frame in frames) if (!frame.isRecycled) frame.recycle()
         }
-        return VideoFrames.merge(scored).copy(cameraFolder = FlagPolicy.isCameraFolder(item.path))
+        return VideoFrames.merge(scored).copy(
+            cameraFolder = FlagPolicy.isCameraFolder(item.path),
+            music = listen(item),
+        )
+    }
+
+    /**
+     * The music check for an audio file or a video's sound track. Null when
+     * the sound could not be decoded or the model failed: a video then
+     * keeps its frame results, and an audio file keeps the IS_MUSIC guess.
+     * A file with no sound track scores as no music, not null.
+     */
+    suspend fun listen(item: MediaItem): DetectionResult? = try {
+        val clips = withContext(Dispatchers.IO) { audioClips.read(item.uri) }
+        music.classify(clips)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (revoked: SecurityException) {
+        throw revoked
+    } catch (failure: Exception) {
+        Log.w(TAG, "music check failed for ${item.type} ${item.id}", failure)
+        null
     }
 
     private fun flatShare(item: MediaItem, bitmap: Bitmap): Float? = try {
@@ -125,7 +150,10 @@ internal class OnDeviceImageClassifier(
 
     /** Versions this classifier writes, plus the rule names and [FlagPolicy.NONE]. */
     fun currentModelVersions(): Set<String> =
-        pipelineModelVersions(listOf(nsfw, faces, labels, alcoholGambling, anime))
+        pipelineModelVersions(
+            detectors = listOf(nsfw, faces, labels, alcoholGambling, anime),
+            otherIdentities = listOf(music.id + "|" + music.modelVersion),
+        )
 
     override fun close() {
         // One close() throwing must not skip the others. The Marqo thread
@@ -145,7 +173,11 @@ internal class OnDeviceImageClassifier(
                         try {
                             anime.close()
                         } finally {
-                            text.close()
+                            try {
+                                text.close()
+                            } finally {
+                                music.close()
+                            }
                         }
                     }
                 }

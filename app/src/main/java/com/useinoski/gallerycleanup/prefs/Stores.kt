@@ -43,6 +43,15 @@ interface AnimeScanStore {
 }
 
 /**
+ * Which music check the stored video rows were listened to with. Null means
+ * the rows predate the music check, so every video needs one more look.
+ */
+interface MusicScanStore {
+    fun scoredMusicModel(): String?
+    fun markMusicModelScored(model: String)
+}
+
+/**
  * Which system dialogs have already been shown.
  * Android uses the same "do not show rationale" signal for "never asked" and
  * "permanently denied". This flag is how those two are told apart.

@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.prefs
 import android.content.Context
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.AnimeRescan
+import com.useinoski.gallerycleanup.scan.VideoMusicRescan
 import com.useinoski.gallerycleanup.scan.FlagPolicy
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import org.junit.Assert.assertEquals
@@ -34,8 +35,11 @@ class ReviewSettingsPreferencesTest {
         // An install that finished onboarding before the anime check has no value.
         assertNull(upgraded.scoredAnimeModel())
 
+        assertNull(upgraded.scoredMusicModel())
         upgraded.setComplete()
         assertEquals(AnimeRescan.CURRENT, GalleryPreferences(shared).scoredAnimeModel())
+        // A fresh install has no videos scored before the music check either.
+        assertEquals(VideoMusicRescan.CURRENT, GalleryPreferences(shared).scoredMusicModel())
 
         upgraded.markAnimeModelScored("newer-model")
         assertEquals("newer-model", GalleryPreferences(shared).scoredAnimeModel())

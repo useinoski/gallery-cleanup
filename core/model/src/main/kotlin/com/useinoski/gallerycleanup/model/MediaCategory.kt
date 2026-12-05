@@ -109,11 +109,12 @@ enum class MediaCategory(
     ),
 
     /**
-     * Audio that MediaStore flags with IS_MUSIC, excluding voice notes.
-     * A voice note belongs to [OtherAudio] even when that flag is set.
-     * `MusicOrVoiceNoteRule` in `:core:media` reads
-     * [MediaItemMetadata.isMusic] and applies the exclusion. Every audio
-     * file is exactly one of [Music] or [OtherAudio].
+     * Music, heard by the on-device music model: audio files, and videos
+     * whose sound track has music (those are also in [Videos]).
+     * For an audio file the model's answer replaces the metadata guess;
+     * only when it fails does `MusicOrVoiceNoteRule` in `:core:media`
+     * decide from IS_MUSIC ([MediaItemMetadata.isMusic]), with voice notes
+     * excluded. Every audio file is exactly one of [Music] or [OtherAudio].
      */
     Music(
         id = "music",

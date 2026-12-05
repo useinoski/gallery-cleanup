@@ -41,7 +41,7 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    Project: https://ai.google.dev/edge/litert
    Artifacts: com.google.ai.edge.litert:litert:1.4.2 and litert-gpu:1.4.2
 
-   On-device runtime for the Marqo, anime, and TinyCLIP models,
+   On-device runtime for the Marqo, anime, TinyCLIP, and YAMNet models,
    including the GPU delegate and the NNAPI delegate. The CPU path uses
    XNNPACK, which is part of the same runtime.
 
@@ -76,7 +76,19 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    dataset (annotations CC BY 4.0, images CC BY 2.0) and on synthetic text
    images. No training photo is included in the app.
 
-Apache License 2.0, for the Marqo weights and LiteRT
+7. YAMNet (MediaPipe audio classifier)
+   License: Apache License 2.0
+   Source: https://ai.google.dev/edge/mediapipe/solutions/audio/audio_classifier
+   File in this app: yamnet_float32_mediapipe_v1.tflite
+   SHA-256: 4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf
+
+   Google's sound classifier for the 521 AudioSet classes, shipped
+   unmodified as MediaPipe publishes it. Tahir uses it to hear music in the
+   sound of videos and audio files, on the phone. Like any classifier, it
+   can be wrong; the app lists the file for review and does not delete
+   anything by itself.
+
+Apache License 2.0, for the Marqo weights, YAMNet and LiteRT
 ---------------------------------------------------------
 
 Apache License

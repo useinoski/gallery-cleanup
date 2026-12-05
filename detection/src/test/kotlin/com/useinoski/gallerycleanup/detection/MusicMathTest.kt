@@ -1,0 +1,91 @@
+package com.useinoski.gallerycleanup.detection
+
+import com.useinoski.gallerycleanup.detection.music.MusicMath
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.math.sqrt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MusicMathTest {
+    @Test
+    fun stereoPcmIsAveragedToMonoBetweenMinusOneAndOne() {
+        val pcm = shortArrayOf(32767, -32768, 16384, 16384)
+        val mono = MusicMath.monoFromPcm16(pcm, pcm.size, channels = 2)
+        assertEquals(2, mono.size)
+        assertEquals(0f, mono[0], 0.001f)
+        assertEquals(0.5f, mono[1], 0.001f)
+    }
+
+    @Test
+    fun resamplingKeepsSpeechRangeTonesAndRemovesTonesAboveEightKilohertz() {
+        val kept = MusicMath.resample(tone(1_000.0, 48_000), 48_000)
+        val removed = MusicMath.resample(tone(11_000.0, 48_000), 48_000)
+        assertEquals(16_000, kept.size)
+        assertEquals(rms(tone(1_000.0, 16_000)), rms(kept), 0.02f)
+        assertTrue("11 kHz should be filtered, rms ${rms(removed)}", rms(removed) < 0.02f)
+    }
+
+    @Test
+    fun oddRatesAndUpsamplingGiveTheRightLength() {
+        assertEquals(16_000, MusicMath.resample(tone(440.0, 44_100), 44_100).size)
+        assertEquals(16_000, MusicMath.resample(tone(440.0, 22_050), 22_050).size)
+        assertEquals(16_000, MusicMath.resample(tone(440.0, 8_000), 8_000).size)
+        assertEquals(16_000, MusicMath.resample(tone(440.0, 16_000), 16_000).size)
+    }
+
+    @Test
+    fun clipsAreCutIntoWholeWindowsAndAShortTailIsDropped() {
+        val w = MusicMath.WINDOW_SAMPLES
+        assertEquals(0, MusicMath.windows(FloatArray(0)).size)
+        assertEquals(1, MusicMath.windows(FloatArray(100)).size) // a very short file still gets one
+        assertEquals(1, MusicMath.windows(FloatArray(w + w / 4)).size)
+        assertEquals(2, MusicMath.windows(FloatArray(w + w * 3 / 4)).size)
+        assertTrue(MusicMath.windows(FloatArray(w * 3)).all { window -> window.size == w })
+    }
+
+    @Test
+    fun oneStrayMusicWindowDoesNotMakeTheWholeFileMusic() {
+        val scores = listOf(window(music = 0.95f), window(music = 0.05f), window(music = 0.02f))
+        val summary = MusicMath.summarize(scores)
+        assertEquals(0.05f, summary.getValue(MusicMath.MUSIC), 1e-6f)
+        assertEquals(1f / 3f, summary.getValue(MusicMath.MUSIC_SHARE), 1e-6f)
+        assertEquals(3f, summary.getValue(MusicMath.WINDOWS), 0f)
+    }
+
+    @Test
+    fun twoMusicWindowsCountAndInstrumentsAreSummarisedTheSameWay() {
+        val scores = listOf(
+            window(music = 0.9f, instrument = 0.6f),
+            window(music = 0.8f, instrument = 0.4f),
+            window(music = 0.1f, speech = 0.9f),
+        )
+        val summary = MusicMath.summarize(scores)
+        assertEquals(0.8f, summary.getValue(MusicMath.MUSIC), 1e-6f)
+        assertEquals(0.4f, summary.getValue(MusicMath.INSTRUMENT), 1e-6f)
+        assertEquals(0.3f, summary.getValue(MusicMath.SPEECH), 1e-6f)
+    }
+
+    @Test
+    fun aSingleWindowUsesItsOwnScoreAndNoWindowsIsSilence() {
+        assertEquals(0.7f, MusicMath.summarize(listOf(window(music = 0.7f))).getValue(MusicMath.MUSIC), 1e-6f)
+        assertEquals(0f, MusicMath.summarize(emptyList()).getValue(MusicMath.MUSIC), 0f)
+    }
+
+    private fun window(music: Float = 0f, instrument: Float = 0f, speech: Float = 0f): FloatArray =
+        FloatArray(MusicMath.CLASS_COUNT).also { scores ->
+            scores[MusicMath.MUSIC_CLASS] = music
+            scores[MusicMath.INSTRUMENT_CLASSES.first + 3] = instrument
+            scores[MusicMath.SPEECH_CLASS] = speech
+        }
+
+    private fun tone(hz: Double, rate: Int): FloatArray =
+        FloatArray(rate) { i -> (0.5 * sin(2 * PI * hz * i / rate)).toFloat() }
+
+    // Skips the filter's edges, where the window is cut short.
+    private fun rms(x: FloatArray): Float {
+        val middle = x.copyOfRange(x.size / 10, x.size * 9 / 10)
+        return sqrt(middle.map { v -> v * v }.average()).toFloat()
+    }
+}

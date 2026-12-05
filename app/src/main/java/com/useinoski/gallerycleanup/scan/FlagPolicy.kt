@@ -7,6 +7,7 @@ import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
 import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
+import com.useinoski.gallerycleanup.detection.music.MusicMath
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.detection.text.TextAmount
 import com.useinoski.gallerycleanup.model.MediaCategory
@@ -40,6 +41,8 @@ internal data class ImageSignals(
     val anime: DetectionResult? = null,
     /** Only measured when [anime] passed [FlagPolicy.ANIME_THRESHOLD]; null otherwise or on failure. */
     val text: DetectionResult? = null,
+    /** Music heard in a video's sound ([MusicMath.summarize]); null for photos, or when the check failed. */
+    val music: DetectionResult? = null,
     /** True when the item sits in the phone's own camera folder ([FlagPolicy.isCameraFolder]). */
     val cameraFolder: Boolean = false,
     /** Share of pixels in the most common colour ([FlatColor.share]); null for videos or on failure. */
@@ -182,6 +185,24 @@ internal object FlagPolicy {
      * v5: cutoff 0.97 (posters and flyers scored 0.87 to 0.97).
      */
     const val ANIME_RULES_VERSION = 5
+
+    /**
+     * Music: the music model's [MusicMath.MUSIC] score (the second-highest
+     * window, so one stray window does not count) at or above this.
+     *
+     * First pass. On instrumental and sung test tracks every music window
+     * scored 0.76 to 0.98 and plain speech 0.00. Recitation, adhan and
+     * voice-only nasheeds still have to be checked on real clips before
+     * this is tuned; [MusicMath.INSTRUMENT] is stored for that.
+     */
+    const val MUSIC_THRESHOLD = 0.50f
+
+    /**
+     * Bump when the music rule or model changes, so [VideoMusicRescan]
+     * listens to every video once more. Audio files follow [AUDIO_RULE].
+     * v1: first music check.
+     */
+    const val MUSIC_RULES_VERSION = 1
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -212,7 +233,8 @@ internal object FlagPolicy {
     const val VIDEO_SKIPPED = "video-skipped|v1"
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
-    const val AUDIO_RULE = "audio-manual-review|v2"
+    // v3: the music model listens to each audio file (see [audioCategories]).
+    const val AUDIO_RULE = "audio-manual-review|v3"
     const val NONE = "none"
 
     fun decide(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision {
@@ -269,8 +291,14 @@ internal object FlagPolicy {
      */
     fun decideVideo(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision {
         val decision = decide(signals.copy(faces = null), nudity)
-        if (decision.category == ScanCategory.Unflagged) return decision
-        return decision.copy(category = ScanCategory.Video)
+        if (decision.category != ScanCategory.Unflagged) return decision.copy(category = ScanCategory.Video)
+        // Frames win the stored row; music lists the video when nothing on screen did.
+        val music = signals.music
+        if (music != null && hasMusic(music)) {
+            val score = music.scores[MusicMath.MUSIC] ?: 0f
+            return FlagDecision(ScanCategory.Video, score, DetectionScoring.reviewIdentity(music))
+        }
+        return decision
     }
 
     /**
@@ -280,8 +308,30 @@ internal object FlagPolicy {
      * under Anime and Videos; its row stays Unflagged, as for a photo.
      */
     fun videoCategories(signals: ImageSignals, nudity: NudityThresholds = BALANCED): Set<MediaCategory> {
-        val matched = categories(signals.copy(faces = null), nudity)
+        val matched = categories(signals.copy(faces = null), nudity) +
+            (if (hasMusic(signals.music)) setOf(MediaCategory.Music) else emptySet())
         return if (matched.isEmpty()) matched else matched + MediaCategory.Videos
+    }
+
+    /** True when [music] reached [MUSIC_THRESHOLD]. Null (not checked, or failed) is false. */
+    fun hasMusic(music: DetectionResult?): Boolean {
+        val score = music?.scores?.get(MusicMath.MUSIC) ?: return false
+        return DetectionScoring.exceeds(score, MUSIC_THRESHOLD)
+    }
+
+    /**
+     * Lists for an audio file. [ruleCategories] is what the metadata rules
+     * gave (Music or OtherAudio from IS_MUSIC and the voice-note check, plus
+     * Old items). When the music model listened ([music] not null), it
+     * replaces the metadata guess: a Quran recitation in the Music folder is
+     * not music, and a song forwarded as a voice note is. When the check
+     * failed, the metadata guess stays. Every audio file is still exactly
+     * one of Music or OtherAudio.
+     */
+    fun audioCategories(music: DetectionResult?, ruleCategories: Set<MediaCategory>): Set<MediaCategory> {
+        if (music == null) return ruleCategories
+        val heard = if (hasMusic(music)) MediaCategory.Music else MediaCategory.OtherAudio
+        return ruleCategories - MediaCategory.Music - MediaCategory.OtherAudio + heard
     }
 
     /**

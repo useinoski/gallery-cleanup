@@ -62,13 +62,16 @@ internal object ScanRuntime {
             )
             val nudity = NudityRescore(preferences)
             val anime = AnimeRescan(preferences)
+            val scanVideos = preferences.isVideoScanEnabled()
+            val music = VideoMusicRescan(preferences, scanVideos)
             val observer = DetectionBatchObserver(
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
                 systemTrash = MediaStoreSystemTrash(appContext.contentResolver),
                 audioFacts = MediaStoreAudioFacts(appContext.contentResolver),
                 nudity = nudity.thresholds,
-                scanVideos = preferences.isVideoScanEnabled(),
+                scanVideos = scanVideos,
+                classifyAudio = classifier::listen,
                 classifyImage = classifier::classify,
             )
             val access = ReadableLibrary(
@@ -97,13 +100,27 @@ internal object ScanRuntime {
                 resolvePresent = results::presentItems,
                 observer = observer,
             )
+            // Videos only, once, after the music check was added or changed.
+            val musicRescan = if (music.needed) {
+                PendingRescan(
+                    records = music.records(records),
+                    runs = results,
+                    currentModelVersions = VideoMusicRescan.CURRENT_VERSIONS,
+                    resolvePresent = results::presentItems,
+                    observer = observer,
+                )
+            } else {
+                null
+            }
             return LibraryScan.Pass(
                 scanner = scanner,
                 detectors = classifier,
                 afterPass = {
                     rescan.afterPass()
+                    musicRescan?.afterPass()
                     nudity.afterRescan(results)
                     anime.afterRescan(results)
+                    music.afterRescan(results)
                 },
                 runs = results,
             )
