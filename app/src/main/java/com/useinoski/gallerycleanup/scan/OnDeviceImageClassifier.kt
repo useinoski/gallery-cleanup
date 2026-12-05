@@ -67,8 +67,10 @@ internal class OnDeviceImageClassifier(
         val bitmap = withContext(Dispatchers.IO) { decoder.decode(item.uri) }
         try {
             val animeResult = runDetector("anime", item, bitmap) { anime.classify(bitmap) }
-            // Text recognition is the slowest check, so it only runs on anime candidates.
-            val textResult = if (FlagPolicy.needsTextCheck(animeResult)) {
+            val nsfwResult = runDetector("nsfw", item, bitmap) { nsfw.classify(bitmap) }
+            // Text recognition is the slowest check, so it only runs on anime
+            // candidates and possible Nudity/Suggestive hits.
+            val textResult = if (FlagPolicy.needsTextCheck(animeResult, nsfwResult)) {
                 runDetector("text", item, bitmap) { text.classify(bitmap) }
             } else {
                 null
@@ -79,7 +81,7 @@ internal class OnDeviceImageClassifier(
                 runDetector("gender", item, bitmap) { gender.classify(bitmap, boxes) }
             }
             return ImageSignals(
-                nsfw = runDetector("nsfw", item, bitmap) { nsfw.classify(bitmap) },
+                nsfw = nsfwResult,
                 faces = faceScan?.result,
                 gender = genderResult,
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },

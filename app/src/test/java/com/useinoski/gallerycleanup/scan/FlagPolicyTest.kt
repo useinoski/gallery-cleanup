@@ -139,9 +139,9 @@ class FlagPolicyTest {
 
     @Test
     fun suggestiveIsTheLowerNsfwBandAndBeatsPeople() {
-        val decision = FlagPolicy.decide(ImageSignals(nsfw = nsfw(0.5f), faces = faces(1f)))
+        val decision = FlagPolicy.decide(ImageSignals(nsfw = nsfw(FlagPolicy.IMMODEST_NSFW), faces = faces(1f)))
         assertEquals(ScanCategory.Immodest, decision.category)
-        assertEquals(0.5f, decision.confidence, 0.0001f)
+        assertEquals(FlagPolicy.IMMODEST_NSFW, decision.confidence, 0.0001f)
     }
 
     @Test
@@ -267,6 +267,8 @@ class FlagPolicyTest {
         assertTrue(FlagPolicy.needsTextCheck(anime(FlagPolicy.ANIME_THRESHOLD)))
         assertTrue(!FlagPolicy.needsTextCheck(anime(Math.nextDown(FlagPolicy.ANIME_THRESHOLD))))
         assertTrue(!FlagPolicy.needsTextCheck(null))
+        assertTrue(FlagPolicy.needsTextCheck(null, nsfw(FlagPolicy.TEXT_CHECK_NSFW)))
+        assertTrue(!FlagPolicy.needsTextCheck(anime(0.1f), nsfw(Math.nextDown(FlagPolicy.TEXT_CHECK_NSFW))))
 
         val chat = ImageSignals(anime = anime(0.99f), text = text(area = 0.30f, chars = 400f))
         assertTrue(FlagPolicy.categories(chat).isEmpty())
@@ -307,8 +309,8 @@ class FlagPolicyTest {
         assertTrue(relaxed.sensitive > FlagPolicy.BALANCED.sensitive)
         assertTrue(relaxed.immodest > FlagPolicy.BALANCED.immodest)
 
-        // 0.75 is Immodest at Balanced, Sensitive at Strict, and Immodest at Relaxed.
-        val signals = ImageSignals(nsfw = nsfw(0.75f), faces = faces(1f))
+        // 0.85 is Immodest at Balanced, Sensitive at Strict, and Immodest at Relaxed.
+        val signals = ImageSignals(nsfw = nsfw(0.85f), faces = faces(1f))
         assertEquals(ScanCategory.Immodest, FlagPolicy.decide(signals).category)
         assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(signals, strict).category)
         assertEquals(ScanCategory.Immodest, FlagPolicy.decide(signals, relaxed).category)
@@ -317,15 +319,83 @@ class FlagPolicyTest {
             FlagPolicy.categories(signals, strict),
         )
 
-        // 0.40 is clean at Balanced, so the face wins; Strict calls it Immodest.
-        val mild = ImageSignals(nsfw = nsfw(0.40f), faces = faces(1f))
+        // 0.60 is clean at Balanced, so the face wins; Strict calls it Immodest.
+        val mild = ImageSignals(nsfw = nsfw(0.60f), faces = faces(1f))
         assertEquals(ScanCategory.People, FlagPolicy.decide(mild).category)
         assertEquals(ScanCategory.Immodest, FlagPolicy.decide(mild, strict).category)
 
-        // 0.90 is Sensitive at Balanced; Relaxed only calls it Immodest.
-        val strong = ImageSignals(nsfw = nsfw(0.90f))
+        // 0.91 is Sensitive at Balanced; Relaxed only calls it Immodest.
+        val strong = ImageSignals(nsfw = nsfw(0.91f))
         assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(strong).category)
         assertEquals(setOf(MediaCategory.Immodest), FlagPolicy.categories(strong, relaxed))
+    }
+
+    @Test
+    fun everyLevelStaysUnderTheModelCeilingAndRunsTheTextCheck() {
+        NudityStrictness.entries.forEach { level ->
+            val pair = FlagPolicy.thresholds(level)
+            // No level asks more than the page-or-drawing cutoff; the model tops out near 0.955.
+            assertTrue(level.id, pair.sensitive <= FlagPolicy.PAGE_OR_DRAWING_NSFW)
+            // A picture that could be Suggestive at any level gets the text check first.
+            assertTrue(level.id, pair.immodest >= FlagPolicy.TEXT_CHECK_NSFW)
+        }
+    }
+
+    @Test
+    fun anAnimeDrawingIsNeverSuggestiveAndNeedsAHighScoreForNudity() {
+        val drawing = ImageSignals(nsfw = nsfw(Math.nextDown(FlagPolicy.PAGE_OR_DRAWING_NSFW)), anime = anime(0.99f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(drawing).category)
+        val strict = FlagPolicy.thresholds(NudityStrictness.Strict)
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing, strict))
+
+        val nude = drawing.copy(nsfw = nsfw(FlagPolicy.PAGE_OR_DRAWING_NSFW))
+        assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Anime), FlagPolicy.categories(nude))
+        assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(nude).category)
+
+        // A camera-folder photo is a real photo even when the anime model scores it high.
+        val edited = ImageSignals(nsfw = nsfw(FlagPolicy.IMMODEST_NSFW), anime = anime(0.99f), cameraFolder = true)
+        assertEquals(ScanCategory.Immodest, FlagPolicy.decide(edited).category)
+    }
+
+    @Test
+    fun textImagesAndScreenshotsAreNeverSuggestive() {
+        val score = nsfw(0.92f)
+        val pages = listOf(
+            ImageSignals(nsfw = score, flatShare = FlagPolicy.FLAT_COLOR_LIMIT),
+            ImageSignals(nsfw = score, labels = labels(screen = FlagPolicy.SCREEN_THRESHOLD)),
+            ImageSignals(nsfw = score, text = text(area = FlagPolicy.TEXT_AREA_LIMIT, chars = 5f)),
+            ImageSignals(nsfw = score, text = text(area = 0.01f, chars = FlagPolicy.TEXT_CHARS_LIMIT)),
+        )
+        pages.forEach { page ->
+            assertTrue(FlagPolicy.isPageOrDrawing(page))
+            assertTrue(FlagPolicy.categories(page).isEmpty())
+            assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(page).category)
+            assertEquals(
+                ScanCategory.Sensitive,
+                FlagPolicy.decide(page.copy(nsfw = nsfw(FlagPolicy.PAGE_OR_DRAWING_NSFW))).category,
+            )
+        }
+
+        val photo = ImageSignals(
+            nsfw = score,
+            flatShare = Math.nextDown(FlagPolicy.FLAT_COLOR_LIMIT),
+            labels = labels(screen = Math.nextDown(FlagPolicy.SCREEN_THRESHOLD)),
+            text = text(area = 0.02f, chars = 10f),
+        )
+        assertTrue(!FlagPolicy.isPageOrDrawing(photo))
+        assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(photo).category)
+    }
+
+    @Test
+    fun videosKeepThePlainCutoffs() {
+        // Frames are merged, so an anime frame must not hide another frame's nudity.
+        val video = ImageSignals(nsfw = nsfw(FlagPolicy.IMMODEST_NSFW), anime = anime(0.99f))
+        assertEquals(ScanCategory.Video, FlagPolicy.decideVideo(video).category)
+        assertEquals(
+            setOf(MediaCategory.Immodest, MediaCategory.Anime, MediaCategory.Videos),
+            FlagPolicy.videoCategories(video),
+        )
     }
 
     @Test(expected = IllegalArgumentException::class)

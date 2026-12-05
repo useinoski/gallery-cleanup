@@ -19,9 +19,11 @@ class NudityLevelEvalTest {
 
     @Test
     fun aScoreOnTheFloatCutoffCountsAsFlagged() {
-        // 0.95f is 0.949999988 as a double, so the comparison must use the float.
-        val items = listOf(LabeledScore(1L, NudityLabel.EXPLICIT, 0.95f.toDouble()))
-        val relaxed = NudityLevelEval.current(items, AppCutoffs.levels.first())
+        // A float cutoff such as 0.95f is 0.949999988 as a double, so the
+        // comparison must use the float. Score exactly on Relaxed's cutoff.
+        val cutoff = AppCutoffs.levels.first()
+        val items = listOf(LabeledScore(1L, NudityLabel.EXPLICIT, cutoff.sensitive.toDouble()))
+        val relaxed = NudityLevelEval.current(items, cutoff)
         assertEquals(1, relaxed.nudity.truePositive)
         assertEquals(0, relaxed.nudity.falseNegative)
     }
@@ -110,8 +112,8 @@ class NudityLevelEvalTest {
             listOf(LabeledScore(424242424242L, NudityLabel.EXPLICIT, 0.123456789))
         val summary = NsfwEvalMetrics.summary(NsfwEvalMetrics.report(items))
         assertTrue(summary.contains("Strictness levels, app cutoffs today"))
-        assertTrue(summary.contains("nudity list at 0.95"))
-        assertTrue(summary.contains("either list at 0.35"))
+        assertTrue(summary.contains("nudity list at 0.93"))
+        assertTrue(summary.contains("either list at 0.50"))
         assertTrue(summary.contains("Suggested cutoffs"))
         assertTrue(summary.contains("balanced: nudity "))
         assertFalse(summary.contains("424242424242"))

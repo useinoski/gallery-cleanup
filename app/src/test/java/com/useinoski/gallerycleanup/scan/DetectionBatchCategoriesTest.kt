@@ -56,11 +56,11 @@ class DetectionBatchCategoriesTest {
         val item = recentItem(1)
         val key = MediaKey(item.type, item.id)
 
-        observer { signals(nsfw = 0.40f) }.onBatch(listOf(item))
+        observer { signals(nsfw = 0.55f) }.onBatch(listOf(item))
         assertEquals(emptySet<MediaCategory>(), analysis.categoriesByKey[key])
 
         val strict = FlagPolicy.thresholds(NudityStrictness.Strict)
-        observer(nudity = strict) { signals(nsfw = 0.40f) }.onBatch(listOf(item))
+        observer(nudity = strict) { signals(nsfw = 0.55f) }.onBatch(listOf(item))
         assertEquals(setOf(MediaCategory.Immodest), analysis.categoriesByKey[key])
         assertEquals(ScanCategory.Immodest, analysis.upserted.last().category)
     }
@@ -111,7 +111,7 @@ class DetectionBatchCategoriesTest {
             recentItem(2).copy(path = "WhatsApp/Media/WhatsApp Images/IMG_2.jpg"),
         )
 
-        observer { signals(nsfw = 0.85f) }.onBatch(items)
+        observer { signals(nsfw = 0.90f) }.onBatch(items)
 
         assertEquals(
             items.associate { item -> MediaKey(item.type, item.id) to setOf(MediaCategory.Sensitive) },
@@ -127,7 +127,7 @@ class DetectionBatchCategoriesTest {
 
     @Test
     fun eachNsfwScoreStoresOnlyItsMatchingCategoryId() = runTest {
-        val scores = mapOf(1L to 0.90f, 2L to 0.60f, 3L to 0.20f)
+        val scores = mapOf(1L to 0.90f, 2L to 0.80f, 3L to 0.20f)
         observer { signals(nsfw = scores.getValue(it.id)) }
             .onBatch(scores.keys.map { recentItem(it) })
 
@@ -272,7 +272,7 @@ class DetectionBatchCategoriesTest {
         val clean = recentItem(4, MediaType.Video)
         val byId = mapOf(
             1L to signals(nsfw = 0.90f, faces = 1f),
-            2L to signals(nsfw = 0.60f),
+            2L to signals(nsfw = 0.80f),
             3L to signals(faces = 3f),
             4L to signals(),
         )
