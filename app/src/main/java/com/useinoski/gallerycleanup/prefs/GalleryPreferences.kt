@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.prefs
 import android.content.SharedPreferences
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.AnimeRescan
+import com.useinoski.gallerycleanup.scan.VideoMusicRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
 
@@ -20,7 +21,7 @@ internal const val GALLERY_PREFS = "gallery_cleanup"
 class GalleryPreferences(
     private val prefs: SharedPreferences,
 ) : OnboardingStore, AudioScanStore, VideoScanStore, AskedPermissionStore, ReviewSettingsStore,
-    AnimeScanStore {
+    AnimeScanStore, MusicScanStore {
 
     override fun isComplete(): Boolean = prefs.getBoolean(KEY_ONBOARDING, false)
 
@@ -28,11 +29,13 @@ class GalleryPreferences(
      * Also records the current anime model as scored. Onboarding comes
      * before the first scan, so a fresh install has no rows that predate the
      * anime check, and its first scan should not classify every photo twice.
+     * The music check is recorded the same way, so no video is heard twice.
      */
     override fun setComplete() {
         prefs.edit()
             .putBoolean(KEY_ONBOARDING, true)
             .putString(KEY_ANIME_SCORED, AnimeRescan.CURRENT)
+            .putString(KEY_MUSIC_SCORED, VideoMusicRescan.CURRENT)
             .commit()
     }
 
@@ -109,6 +112,13 @@ class GalleryPreferences(
         prefs.edit().putString(KEY_ANIME_SCORED, model).commit()
     }
 
+    /** Missing means the video rows were scored before the music check existed. */
+    override fun scoredMusicModel(): String? = prefs.getString(KEY_MUSIC_SCORED, null)
+
+    override fun markMusicModelScored(model: String) {
+        prefs.edit().putString(KEY_MUSIC_SCORED, model).commit()
+    }
+
     private companion object {
         const val KEY_ONBOARDING = "onboarding_complete"
         const val KEY_AUDIO = "audio_scanning_enabled"
@@ -119,5 +129,6 @@ class GalleryPreferences(
         const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
         const val KEY_PHOTO_RULES_SCORED = "photo_rules_scored"
         const val KEY_ANIME_SCORED = "anime_model_scored"
+        const val KEY_MUSIC_SCORED = "music_model_scored"
     }
 }

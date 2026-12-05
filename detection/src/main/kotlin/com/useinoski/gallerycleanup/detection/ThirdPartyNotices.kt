@@ -37,7 +37,7 @@ object ThirdPartyNotices {
             name = "LiteRT",
             license = "Apache License 2.0",
             url = "https://ai.google.dev/edge/litert",
-            summary = "On-device runtime that executes the Marqo, anime, and TinyCLIP models. " +
+            summary = "On-device runtime that executes the Marqo, anime, TinyCLIP, and YAMNet models. " +
                 "Bundled in the app.",
         ),
         Component(
@@ -53,6 +53,13 @@ object ThirdPartyNotices {
             url = "https://github.com/microsoft/Cream/tree/main/TinyCLIP",
             summary = "On-device image model used as a feature extractor for the alcohol and " +
                 "gambling check. Image encoder only, converted to LiteRT with int8 weights.",
+        ),
+        Component(
+            name = "YAMNet (MediaPipe audio classifier)",
+            license = "Apache License 2.0",
+            url = "https://ai.google.dev/edge/mediapipe/solutions/audio/audio_classifier",
+            summary = "On-device sound classifier used to hear music in videos and audio files. " +
+                "Shipped unmodified as MediaPipe publishes it.",
         ),
     )
 

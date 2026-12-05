@@ -4,6 +4,8 @@ import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
+import com.useinoski.gallerycleanup.detection.music.MusicDetector
+import com.useinoski.gallerycleanup.detection.music.MusicMath
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.media.AudioFacts
 import com.useinoski.gallerycleanup.media.AudioFactsSource
@@ -262,6 +264,44 @@ class DetectionBatchCategoriesTest {
             assertEquals(ScanCategory.Audio, row.category)
             assertEquals(FlagPolicy.AUDIO_RULE, row.modelVersion)
         }
+    }
+
+    @Test
+    fun theMusicModelDecidesMusicForAudioFilesAndAFailureKeepsTheMetadataSplit() = runTest {
+        // IS_MUSIC set, but the model hears recitation: not music.
+        val recitation = recentAudio(1, "Music/Quran/", "001 Al-Fatiha.mp3", "audio/mpeg")
+        // A song forwarded as a voice note: music.
+        val forwarded = recentAudio(
+            2,
+            "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/202648/",
+            "PTT-20261126-WA0002.opus",
+            "audio/ogg",
+        )
+        // The model failed: IS_MUSIC still decides.
+        val undecoded = recentAudio(3, "Music/", "song.mp3", "audio/mpeg")
+        val facts = AudioFactsSource { ids -> ids.associateWith { AudioFacts(isMusic = true, isRecording = false) } }
+        val heard = mapOf(1L to 0.05f, 2L to 0.95f)
+        val listened = mutableListOf<Long>()
+
+        DetectionBatchObserver(
+            results = analysis,
+            parallelism = 1,
+            categoryRule = standardCategoryRules(clock),
+            audioFacts = facts,
+            classifyAudio = { item ->
+                listened += item.id
+                heard[item.id]?.let { score ->
+                    DetectionResult(mapOf(MusicMath.MUSIC to score), MusicDetector.ID, MusicDetector.MODEL_VERSION)
+                }
+            },
+            classifyImage = { error("audio is not decoded as a picture") },
+        ).onBatch(listOf(recitation, forwarded, undecoded))
+
+        assertEquals(listOf(1L, 2L, 3L), listened.sorted())
+        assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 1)])
+        assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[MediaKey(MediaType.Audio, 2)])
+        assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[MediaKey(MediaType.Audio, 3)])
+        analysis.upserted.forEach { row -> assertEquals(FlagPolicy.AUDIO_RULE, row.modelVersion) }
     }
 
     @Test
