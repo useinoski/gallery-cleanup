@@ -44,7 +44,7 @@ class RoomItemCategoryScanTest {
 
     @Test
     fun scoredRescanMovesTheItemAndAFailedRescanKeepsIt() = runBlocking {
-        scan(nsfw = 0.60f)
+        scan(nsfw = 0.80f)
         assertEquals(listOf(item.id), ids(MediaCategory.Immodest))
         assertEquals(emptyList<Long>(), ids(MediaCategory.Sensitive))
 
