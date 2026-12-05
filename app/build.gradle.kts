@@ -165,10 +165,13 @@ listOf("debug", "release").forEach { variant ->
             // play-services-mlkit-face-detection. com.google.mlkit:face-detection
             // depends on it and the build does not compile without it. Any other
             // play-services-mlkit artifact is the downloadable model and is forbidden.
-            // Bundled text recognition can pull its thin API client the same way.
-            // Its model is in com.google.mlkit:text-recognition, not in the client.
+            // Bundled text recognition does the same: com.google.mlkit:text-recognition
+            // depends on play-services-mlkit-text-recognition (TextRecognition and
+            // TextRecognizer are compiled there) and its -common AAR. The Latin model
+            // bytes are in the com.google.mlkit artifact, so nothing is downloaded.
             val allowedClients = listOf(
                 "com.google.android.gms:play-services-mlkit-face-detection:",
+                "com.google.android.gms:play-services-mlkit-text-recognition:",
                 "com.google.android.gms:play-services-mlkit-text-recognition-common:",
             )
             val unexpected = playMlkit.filterNot { coordinate ->
