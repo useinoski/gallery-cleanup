@@ -101,6 +101,11 @@ enum class MediaCategory(
      * The rule reads a positive [MediaItemMetadata.dateTakenMillis],
      * otherwise a positive [MediaItemMetadata.dateModified], otherwise a
      * positive [MediaItemMetadata.dateAdded].
+     *
+     * The Home tile and the review list do not read the scanner's
+     * `item_category` rows for this category. They work it out from the
+     * stored `media_item.date_added` each time they are read, so a photo
+     * becomes old without a rescan and a new window applies at once.
      */
     OldItems(
         id = "old-items",
@@ -170,6 +175,18 @@ enum class MediaCategory(
      */
     Anime(
         id = "anime",
+        sensitive = false,
+        experimental = false,
+    ),
+
+    /**
+     * Large files, biggest first, so a person can free space quickly.
+     * Like [OldItems] it is worked out from the stored `media_item.size`
+     * when the list is read; the scanner writes no rows for it. Manual
+     * review. Thumbnails are not blurred.
+     */
+    BigFiles(
+        id = "big-files",
         sensitive = false,
         experimental = false,
     );

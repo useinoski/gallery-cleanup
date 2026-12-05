@@ -1,10 +1,15 @@
 package com.useinoski.gallerycleanup.prefs
 
 import android.content.SharedPreferences
+import com.useinoski.gallerycleanup.media.category.OldItemMonths
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal const val GALLERY_PREFS = "gallery_cleanup"
 
@@ -102,6 +107,29 @@ class GalleryPreferences(
         prefs.edit().putInt(KEY_PHOTO_RULES_SCORED, version).commit()
     }
 
+    /** Missing or unknown means the default, six months. */
+    override fun oldItemMonths(): OldItemMonths {
+        val stored = prefs.getInt(KEY_OLD_ITEM_MONTHS, OldItemMonths.Six.months)
+        return OldItemMonths.entries.firstOrNull { it.months == stored } ?: OldItemMonths.Six
+    }
+
+    override fun setOldItemMonths(months: OldItemMonths) {
+        prefs.edit().putInt(KEY_OLD_ITEM_MONTHS, months.months).commit()
+    }
+
+    /**
+     * [oldItemMonths] now, then again after each change. The listener is
+     * held by this flow: SharedPreferences keeps listeners only weakly.
+     */
+    fun observeOldItemMonths(): Flow<OldItemMonths> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_OLD_ITEM_MONTHS) trySend(oldItemMonths())
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(oldItemMonths())
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
+
     /** Missing means the rows were scored before the anime check existed. */
     override fun scoredAnimeModel(): String? = prefs.getString(KEY_ANIME_SCORED, null)
 
@@ -119,5 +147,6 @@ class GalleryPreferences(
         const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
         const val KEY_PHOTO_RULES_SCORED = "photo_rules_scored"
         const val KEY_ANIME_SCORED = "anime_model_scored"
+        const val KEY_OLD_ITEM_MONTHS = "old_item_months"
     }
 }

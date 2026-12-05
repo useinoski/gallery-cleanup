@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.useinoski.gallerycleanup.media.MediaCounts
 import com.useinoski.gallerycleanup.media.MediaRepository
 import com.useinoski.gallerycleanup.media.ReadableMedia
+import com.useinoski.gallerycleanup.media.category.OldItemMonths
 import com.useinoski.gallerycleanup.model.LibraryAccess
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.ScanProgress
@@ -44,6 +45,8 @@ data class AppUiState(
     val nudityStrictness: NudityStrictness = NudityStrictness.DEFAULT,
     /** The stored lists still use another strictness. The next scan rescores photos. */
     val nudityRescorePending: Boolean = false,
+    /** The Old items window from settings. */
+    val oldItemMonths: OldItemMonths = OldItemMonths.Six,
 ) {
     /** Home tiles the user has not turned off, in Home order. */
     val visibleTiles: List<MediaCategory>
@@ -89,6 +92,7 @@ class HomeViewModel(
             hiddenCategories = settings.hiddenCategories(),
             nudityStrictness = settings.nudityStrictness(),
             nudityRescorePending = rescorePending(),
+            oldItemMonths = settings.oldItemMonths(),
         ),
     )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
@@ -171,6 +175,12 @@ class HomeViewModel(
         _state.update { current ->
             current.copy(nudityStrictness = strictness, nudityRescorePending = rescorePending())
         }
+    }
+
+    /** Changes the Old items list and tile at once. No scan is needed. */
+    fun setOldItemMonths(months: OldItemMonths) {
+        settings.setOldItemMonths(months)
+        _state.update { current -> current.copy(oldItemMonths = months) }
     }
 
     private fun rescorePending(): Boolean =

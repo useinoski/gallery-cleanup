@@ -35,6 +35,10 @@ import com.useinoski.gallerycleanup.model.MediaType
  * always stores [AnalysisOutcome.Scored]. A failed pass is written with
  * [RoomScanResultStore.recordFailure], not by setting this field and calling
  * [RoomScanResultStore.upsert].
+ *
+ * [sizeBytes] is the file size from `media_item`, in bytes. Only the Old
+ * items and Big files lists read it back; every other read leaves it null.
+ * It is never written: the size lives on `media_item`, not on this table.
  */
 data class ScanResult(
     val mediaStoreId: Long,
@@ -46,6 +50,7 @@ data class ScanResult(
     val scannedAtEpochMillis: Long,
     val reviewStatus: ReviewStatus = ReviewStatus.Pending,
     val analysisOutcome: AnalysisOutcome = AnalysisOutcome.Scored,
+    val sizeBytes: Long? = null,
 ) {
     val key: MediaKey
         get() = MediaKey(type = mediaType, id = mediaStoreId)

@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Query
 import androidx.room.Upsert
 import com.useinoski.gallerycleanup.model.MediaType
@@ -107,7 +108,62 @@ interface ScanResultDao {
         """,
     )
     suspend fun find(id: Long, type: MediaType): ScanResultEntity?
+
+    /**
+     * Pending scored files whose `date_added` (seconds) is at least [floor]
+     * and before [cutoff], oldest first. A file needs a present `media_item`
+     * row here: without one there is no date to read.
+     */
+    @Query(OBSERVE_ADDED_BEFORE_SQL)
+    fun observeAddedBefore(
+        cutoff: Long,
+        floor: Long,
+        status: ReviewStatus,
+        failedOutcome: AnalysisOutcome,
+    ): Flow<List<SizedScanResultRow>>
+
+    /** How many rows [observeAddedBefore] returns, with the same filters. */
+    @Query(COUNT_ADDED_BEFORE_SQL)
+    fun observeAddedBeforeCount(
+        cutoff: Long,
+        floor: Long,
+        status: ReviewStatus,
+        failedOutcome: AnalysisOutcome,
+    ): Flow<Int>
+
+    /** Pending scored files of at least [minBytes], biggest first. */
+    @Query(OBSERVE_AT_LEAST_SQL)
+    fun observeAtLeast(
+        minBytes: Long,
+        status: ReviewStatus,
+        failedOutcome: AnalysisOutcome,
+    ): Flow<List<SizedScanResultRow>>
+
+    /** How many rows [observeAtLeast] returns, with the same filters. */
+    @Query(COUNT_AT_LEAST_SQL)
+    fun observeAtLeastCount(
+        minBytes: Long,
+        status: ReviewStatus,
+        failedOutcome: AnalysisOutcome,
+    ): Flow<Int>
+
+    /** Sum of `media_item.size` for these ids. Ids with no row add nothing. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(size), 0) FROM media_item
+        WHERE type = :type AND media_id IN (:ids)
+        """,
+    )
+    suspend fun totalSize(type: MediaType, ids: List<Long>): Long
 }
+
+/** A review row plus its file size from `media_item`. */
+data class SizedScanResultRow(
+    @Embedded
+    val result: ScanResultEntity,
+    @ColumnInfo(name = "item_size")
+    val size: Long,
+)
 
 data class CategoryCountRow(
     val category: ScanCategory,
@@ -183,4 +239,49 @@ private const val KEYS_NEEDING_RESCAN_SQL = """
             OR scan_results.model_version NOT IN (:currentModelVersions)
         )
         AND $STILL_PRESENT
+"""
+
+/**
+ * The derived lists (Old items, Big files) need the `media_item` row, so this
+ * is an inner join and a removed file is left out.
+ */
+private const val SIZED_PENDING_FROM = """
+    FROM scan_results
+    INNER JOIN media_item
+        ON media_item.type = scan_results.media_type
+        AND media_item.media_id = scan_results.media_store_id
+    WHERE scan_results.review_status = :status
+        AND scan_results.analysis_outcome != :failedOutcome
+        AND media_item.removed = 0
+"""
+
+private const val ADDED_BEFORE_FILTER = """
+        AND media_item.date_added >= :floor
+        AND media_item.date_added < :cutoff
+"""
+
+private const val OBSERVE_ADDED_BEFORE_SQL = """
+    SELECT scan_results.*, media_item.size AS item_size
+    $SIZED_PENDING_FROM
+    $ADDED_BEFORE_FILTER
+    ORDER BY media_item.date_added ASC, scan_results.media_store_id ASC
+"""
+
+private const val COUNT_ADDED_BEFORE_SQL = """
+    SELECT COUNT(*)
+    $SIZED_PENDING_FROM
+    $ADDED_BEFORE_FILTER
+"""
+
+private const val OBSERVE_AT_LEAST_SQL = """
+    SELECT scan_results.*, media_item.size AS item_size
+    $SIZED_PENDING_FROM
+        AND media_item.size >= :minBytes
+    ORDER BY media_item.size DESC, scan_results.media_store_id DESC
+"""
+
+private const val COUNT_AT_LEAST_SQL = """
+    SELECT COUNT(*)
+    $SIZED_PENDING_FROM
+        AND media_item.size >= :minBytes
 """

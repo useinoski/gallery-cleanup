@@ -21,6 +21,8 @@
     <string name="review_undo">Undo</string>
     <string name="review_keep_failed">Couldn\'t keep items. Try again.</string>
     <string name="review_undo_failed">Couldn\'t undo.</string>
+    <string name="review_trashed">%1$,d moved to trash</string>
+    <string name="review_trashed_size">%1$,d moved to trash (%2$s). The phone frees the space when it empties its trash.</string>
 
     <string name="review_category_nudity">Nudity</string>
     <string name="review_category_suggestive">Suggestive</string>
@@ -33,6 +35,7 @@
     <string name="review_category_other_audio">Voice notes and other audio</string>
     <string name="review_category_experimental">Experimental</string>
     <string name="review_category_anime">Anime</string>
+    <string name="review_category_big_files">Big files</string>
     <string name="review_category_audio">Audio</string>
     <string name="review_category_unflagged">Unflagged</string>
 </resources>

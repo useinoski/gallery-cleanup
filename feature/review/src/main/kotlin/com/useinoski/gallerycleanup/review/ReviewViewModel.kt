@@ -35,6 +35,9 @@ internal interface ReviewDecisions {
     suspend fun markKept(keys: Collection<MediaKey>)
     suspend fun markPending(keys: Collection<MediaKey>)
     suspend fun markTrashed(keys: Collection<MediaKey>)
+
+    /** Bytes the files take up, for the trash message. 0 when unknown. */
+    suspend fun totalSize(keys: Collection<MediaKey>): Long = 0L
 }
 
 /**
@@ -60,6 +63,12 @@ internal sealed interface ReviewNotice {
      * The selection stays and the chain of batches stopped.
      */
     data object TrashFailed : ReviewNotice
+
+    /**
+     * Every batch went to the system trash. [bytes] is their stored size,
+     * 0 when it could not be read.
+     */
+    data class Trashed(val count: Int, val bytes: Long) : ReviewNotice
 }
 
 /**
@@ -127,11 +136,41 @@ internal class ReviewViewModel(
 
     private var trashStarting = false
 
+    // Count and size of what the current trash chain moved. Reset when the
+    // chain ends. Lost on process death, which only drops the message.
+    private var trashedCount = 0
+    private var trashedBytes = 0L
+
+    /** Adds up each confirmed batch before it is marked, for [ReviewNotice.Trashed]. */
+    private val countingDecisions = object : ReviewDecisions by decisions {
+        override suspend fun markTrashed(keys: Collection<MediaKey>) {
+            val bytes = try {
+                decisions.totalSize(keys)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                0L
+            }
+            decisions.markTrashed(keys)
+            trashedCount += keys.size
+            trashedBytes += bytes
+        }
+    }
+
     private val trash = TrashCoordinator(
         factory = trashRequests,
-        decisions = decisions,
-        onAllTrashed = { write(emptySet()) },
-        onFailed = { _keepNotice.value = ReviewNotice.TrashFailed },
+        decisions = countingDecisions,
+        onAllTrashed = {
+            write(emptySet())
+            if (trashedCount > 0) _keepNotice.value = ReviewNotice.Trashed(trashedCount, trashedBytes)
+            trashedCount = 0
+            trashedBytes = 0L
+        },
+        onFailed = {
+            trashedCount = 0
+            trashedBytes = 0L
+            _keepNotice.value = ReviewNotice.TrashFailed
+        },
         onProgress = ::saveTrashProgress,
         restored = readTrashProgress(),
         uriFor = ::uriForKey,

@@ -10,6 +10,8 @@ import com.useinoski.gallerycleanup.model.ScanProgress
 import com.useinoski.gallerycleanup.model.ScanRun
 import com.useinoski.gallerycleanup.model.ScanStore
 import com.useinoski.gallerycleanup.model.TypeProgress
+import java.time.Clock
+import java.time.LocalDate
 import kotlin.jvm.JvmOverloads
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -261,6 +263,76 @@ class RoomScanResultStore internal constructor(
             }.toMap()
             MediaCategory.entries.associateWith { category -> found[category] ?: 0 }
         }
+    }
+
+    /**
+     * The Old items list: pending files added more than [months] calendar
+     * months ago, oldest first. Worked out from `media_item.date_added` each
+     * time, not from `item_category`, so it follows the clock and the
+     * window chosen in settings without a rescan. See [OldItemsWindow].
+     * Each row carries [ScanResult.sizeBytes].
+     */
+    fun observePendingOldItems(
+        months: Int,
+        clock: Clock = Clock.systemDefaultZone(),
+    ): Flow<List<ScanResult>> {
+        val window = OldItemsWindow.of(months, clock)
+        return results.observeAddedBefore(
+            cutoff = window.cutoffEpochSeconds,
+            floor = window.floorEpochSeconds,
+            status = ReviewStatus.Pending,
+            failedOutcome = AnalysisOutcome.Failed,
+        ).map { rows -> rows.map(SizedScanResultRow::toResult) }
+    }
+
+    /** How many items [observePendingOldItems] lists. */
+    fun observePendingOldItemsCount(
+        months: Int,
+        clock: Clock = Clock.systemDefaultZone(),
+    ): Flow<Int> {
+        val window = OldItemsWindow.of(months, clock)
+        return results.observeAddedBeforeCount(
+            cutoff = window.cutoffEpochSeconds,
+            floor = window.floorEpochSeconds,
+            status = ReviewStatus.Pending,
+            failedOutcome = AnalysisOutcome.Failed,
+        ).distinctUntilChanged()
+    }
+
+    /**
+     * The Big files list: pending files of at least [minBytes], biggest
+     * first. Worked out from `media_item.size`. Each row carries
+     * [ScanResult.sizeBytes].
+     */
+    fun observePendingBigFiles(minBytes: Long = BIG_FILE_MIN_BYTES): Flow<List<ScanResult>> {
+        return results.observeAtLeast(
+            minBytes = minBytes,
+            status = ReviewStatus.Pending,
+            failedOutcome = AnalysisOutcome.Failed,
+        ).map { rows -> rows.map(SizedScanResultRow::toResult) }
+    }
+
+    /** How many items [observePendingBigFiles] lists. */
+    fun observePendingBigFilesCount(minBytes: Long = BIG_FILE_MIN_BYTES): Flow<Int> {
+        return results.observeAtLeastCount(
+            minBytes = minBytes,
+            status = ReviewStatus.Pending,
+            failedOutcome = AnalysisOutcome.Failed,
+        ).distinctUntilChanged()
+    }
+
+    /**
+     * Total stored size of [keys] in bytes, for the "N moved to trash"
+     * message. A key with no `media_item` row adds 0.
+     */
+    suspend fun totalSize(keys: Collection<MediaKey>): Long {
+        var total = 0L
+        keys.groupBy { key -> key.type }.forEach { (type, grouped) ->
+            grouped.map { key -> key.id }.distinct().chunked(ID_CHUNK).forEach { ids ->
+                total += results.totalSize(type, ids)
+            }
+        }
+        return total
     }
 
     /**
@@ -543,3 +615,38 @@ internal fun List<RunProgressRow>.toRun(): ScanRun {
         detail = first.detail,
     )
 }
+
+/**
+ * Smallest file the Big files list shows: 50 MB (decimal, as Android's
+ * storage screens count). A minute of 1080p phone video is well above it;
+ * a photo is not.
+ */
+const val BIG_FILE_MIN_BYTES: Long = 50L * 1000 * 1000
+
+/**
+ * The `date_added` range (seconds) that counts as old.
+ *
+ * Same calendar rule as `OldItemRule` in `:core:media`: a file is old when
+ * its local date in [Clock.getZone] is before today minus the window, so
+ * the cutoff day itself is not old. A date before 1 Jan 2000 is a reset
+ * clock, not an old file, and a future date is never old (it is after the
+ * cutoff anyway).
+ */
+internal data class OldItemsWindow(
+    val cutoffEpochSeconds: Long,
+    val floorEpochSeconds: Long,
+) {
+    companion object {
+        fun of(months: Int, clock: Clock): OldItemsWindow {
+            require(months > 0) { "months must be positive" }
+            val zone = clock.zone
+            val cutoffDay = LocalDate.now(clock).minusMonths(months.toLong())
+            return OldItemsWindow(
+                cutoffEpochSeconds = cutoffDay.atStartOfDay(zone).toEpochSecond(),
+                floorEpochSeconds = LocalDate.of(2000, 1, 1).atStartOfDay(zone).toEpochSecond(),
+            )
+        }
+    }
+}
+
+internal fun SizedScanResultRow.toResult(): ScanResult = result.toResult().copy(sizeBytes = size)

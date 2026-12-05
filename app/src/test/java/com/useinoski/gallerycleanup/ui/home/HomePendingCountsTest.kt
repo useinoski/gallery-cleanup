@@ -4,9 +4,14 @@ import com.useinoski.gallerycleanup.data.RoomScanResultStore
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.data.withInMemoryScanResultStoreForTest
+import com.useinoski.gallerycleanup.media.category.OldItemMonths
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaType
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -23,6 +28,51 @@ class HomePendingCountsTest {
     fun everyHomeTileCountsTheItemsInItsReviewList() = runBlocking {
         withInMemoryScanResultStoreForTest(RuntimeEnvironment.getApplication()) { store ->
             assertHomeTileCounts(store)
+        }
+    }
+
+    @Test
+    fun oldItemsAndBigFilesTilesCountTheirOwnLists() = runBlocking {
+        withInMemoryScanResultStoreForTest(RuntimeEnvironment.getApplication()) { store ->
+            val clock = Clock.fixed(Instant.parse("2026-11-26T12:00:00Z"), ZoneOffset.UTC)
+            suspend fun add(id: Long, added: String, size: Long, vararg categories: MediaCategory) {
+                val result = ScanResult(
+                    mediaStoreId = id,
+                    contentUri = "content://test/media/$id",
+                    mediaType = MediaType.Image,
+                    category = ScanCategory.Unflagged,
+                    confidence = 1f,
+                    modelVersion = "test",
+                    scannedAtEpochMillis = id,
+                )
+                store.upsert(listOf(result))
+                store.replaceCategories(result.key, categories.toSet())
+                store.upsertBatch(
+                    listOf(
+                        MediaItem(
+                            id = id,
+                            uri = result.contentUri,
+                            type = MediaType.Image,
+                            dateAdded = LocalDate.parse(added).atStartOfDay(ZoneOffset.UTC).toEpochSecond(),
+                            size = size,
+                            path = "DCIM/Camera/$id.jpg",
+                            mimeType = "image/jpeg",
+                        ),
+                    ),
+                )
+            }
+            add(1, "2026-11-20", 120_000_000L)
+            add(2, "2026-04-01", 1_000L)
+            add(3, "2026-09-01", 1_000L)
+            // A stale scanner row: recent file, but item_category says old.
+            // The tile must not count it.
+            add(4, "2026-11-25", 1_000L, MediaCategory.OldItems)
+
+            val six = observeHomePendingCounts(store, OldItemMonths.Six, clock).first()
+            assertEquals(1, six[MediaCategory.OldItems])
+            assertEquals(1, six[MediaCategory.BigFiles])
+            val one = observeHomePendingCounts(store, OldItemMonths.One, clock).first()
+            assertEquals(2, one[MediaCategory.OldItems])
         }
     }
 
@@ -95,6 +145,10 @@ class HomePendingCountsTest {
             MediaCategory.Videos to listOf(5L),
             MediaCategory.Music to listOf(7L),
             MediaCategory.OtherAudio to listOf(13L, 12L),
+            // No present media_item row is old or big here; see
+            // oldItemsAndBigFilesTilesCountTheirOwnLists for those tiles.
+            MediaCategory.OldItems to emptyList(),
+            MediaCategory.BigFiles to emptyList(),
         )
         assertEquals(expectedIds.keys.toList(), homeTiles)
         homeTiles.forEach { tile ->

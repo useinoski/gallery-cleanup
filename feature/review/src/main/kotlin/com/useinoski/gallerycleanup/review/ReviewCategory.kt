@@ -51,6 +51,7 @@ private fun MediaCategory.reviewTitleRes(): Int = when (this) {
     MediaCategory.People -> R.string.review_category_people
     MediaCategory.Experimental -> R.string.review_category_experimental
     MediaCategory.Anime -> R.string.review_category_anime
+    MediaCategory.BigFiles -> R.string.review_category_big_files
 }
 
 /**

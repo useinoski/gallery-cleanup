@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.review
 
 import android.os.Build
+import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -224,6 +226,15 @@ private fun KeepSnackbar(
         ReviewNotice.KeepFailed -> stringResource(R.string.review_keep_failed)
         ReviewNotice.UndoFailed -> stringResource(R.string.review_undo_failed)
         ReviewNotice.TrashFailed -> stringResource(R.string.review_trash_failed)
+        is ReviewNotice.Trashed -> if (notice.bytes > 0) {
+            stringResource(
+                R.string.review_trashed_size,
+                notice.count,
+                Formatter.formatShortFileSize(LocalContext.current, notice.bytes),
+            )
+        } else {
+            stringResource(R.string.review_trashed, notice.count)
+        }
         null -> null
     }
     val undo = stringResource(R.string.review_undo)

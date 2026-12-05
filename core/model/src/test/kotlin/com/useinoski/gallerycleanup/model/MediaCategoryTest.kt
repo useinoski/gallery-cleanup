@@ -22,6 +22,7 @@ class MediaCategoryTest {
             "people" to MediaCategory.People,
             "experimental" to MediaCategory.Experimental,
             "anime" to MediaCategory.Anime,
+            "big-files" to MediaCategory.BigFiles,
         )
         assertEquals(expected.map { (id, _) -> id }, MediaCategory.entries.map { category -> category.id })
         expected.forEach { (id, category) ->

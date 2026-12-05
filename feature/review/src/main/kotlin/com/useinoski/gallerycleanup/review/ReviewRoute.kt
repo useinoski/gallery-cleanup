@@ -45,19 +45,39 @@ import kotlinx.coroutines.flow.Flow
  *
  * Entering this composable sets [WindowManager.LayoutParams.FLAG_SECURE] on
  * the host window and clears it on dispose, so Home stays screenshot-able.
+ *
+ * Old items and Big files are not `item_category` lists. They are read from
+ * `media_item` dates and sizes ([RoomScanResultStore.observePendingOldItems],
+ * [RoomScanResultStore.observePendingBigFiles]). [oldItemMonths] is the
+ * window chosen in settings; other lists ignore it.
  */
 @Composable
 fun ReviewRoute(
     category: MediaCategory,
     onBack: () -> Unit,
+    oldItemMonths: Int = DEFAULT_OLD_ITEM_MONTHS,
 ) {
     val appContext = LocalContext.current.applicationContext
     val store = remember(appContext) { roomScanResultStore(appContext) }
     // observePending is cold. remember keeps one flow for this category so
     // recomposition does not start a second query. The ViewModel collects it.
-    val pending = remember(store, category) { store.observePending(category) }
-    ReviewRouteBody(category.toReviewCategory(), pending, store, onBack)
+    val pending = remember(store, category, oldItemMonths) { store.pendingFor(category, oldItemMonths) }
+    // The ViewModel is keyed by the category key and outlives this screen,
+    // so a new Old items window needs its own key or the old list would stay.
+    val reviewCategory = category.toReviewCategory().let { review ->
+        if (category == MediaCategory.OldItems) review.copy(key = "${review.key}-$oldItemMonths") else review
+    }
+    ReviewRouteBody(reviewCategory, pending, store, onBack)
 }
+
+private const val DEFAULT_OLD_ITEM_MONTHS = 6
+
+internal fun RoomScanResultStore.pendingFor(category: MediaCategory, oldItemMonths: Int): Flow<List<ScanResult>> =
+    when (category) {
+        MediaCategory.OldItems -> observePendingOldItems(oldItemMonths)
+        MediaCategory.BigFiles -> observePendingBigFiles()
+        else -> observePending(category)
+    }
 
 /**
  * Adapter for callers that still hold a [ScanCategory]. `:app` has moved to
@@ -248,4 +268,6 @@ private class StoreReviewDecisions(
     override suspend fun markTrashed(keys: Collection<MediaKey>) {
         store.markTrashed(keys)
     }
+
+    override suspend fun totalSize(keys: Collection<MediaKey>): Long = store.totalSize(keys)
 }

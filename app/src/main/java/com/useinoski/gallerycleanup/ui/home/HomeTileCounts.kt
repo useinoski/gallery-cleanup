@@ -7,7 +7,8 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  *
  * Audio is two tiles: [MediaCategory.Music] and [MediaCategory.OtherAudio]
  * (voice notes, recordings, ringtones). Screenshots and chat images are not
- * lists. Old items has no Home tile yet.
+ * lists. Old items and Big files are counted from `media_item` dates and
+ * sizes, not from `item_category`; see [observeHomePendingCounts].
  */
 internal val homeTiles: List<MediaCategory> = listOf(
     MediaCategory.Sensitive,
@@ -18,6 +19,8 @@ internal val homeTiles: List<MediaCategory> = listOf(
     MediaCategory.Videos,
     MediaCategory.Music,
     MediaCategory.OtherAudio,
+    MediaCategory.OldItems,
+    MediaCategory.BigFiles,
 )
 
 /**

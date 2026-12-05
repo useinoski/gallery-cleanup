@@ -141,11 +141,14 @@ fun GalleryApp(
                             onNudityStrictness = viewModel::setNudityStrictness,
                             onBack = { settingsOpen = false },
                             onOpenNotices = { noticesOpen = true },
+                            oldItemMonths = state.oldItemMonths,
+                            onOldItemMonths = viewModel::setOldItemMonths,
                         )
                     } else if (openReview != null) {
                         ReviewRoute(
                             category = openReview,
                             onBack = { reviewCategoryId = null },
+                            oldItemMonths = state.oldItemMonths.months,
                         )
                     } else {
                         HomeScreen(

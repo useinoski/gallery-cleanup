@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.useinoski.gallerycleanup.R
+import com.useinoski.gallerycleanup.media.category.OldItemMonths
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.ui.home.categoryLabel
@@ -58,6 +59,8 @@ fun ReviewSettingsScreen(
     onNudityStrictness: (NudityStrictness) -> Unit,
     onBack: () -> Unit,
     onOpenNotices: () -> Unit = {},
+    oldItemMonths: OldItemMonths = OldItemMonths.Six,
+    onOldItemMonths: (OldItemMonths) -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -164,6 +167,36 @@ fun ReviewSettingsScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
+            SectionTitle(R.string.settings_old_items_title)
+            Text(
+                text = stringResource(R.string.settings_old_items_help),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(Modifier.selectableGroup()) {
+                OldItemMonths.entries.forEach { window ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = window == oldItemMonths,
+                                role = Role.RadioButton,
+                                onClick = { onOldItemMonths(window) },
+                            )
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = window == oldItemMonths, onClick = null)
+                        Text(
+                            text = stringResource(oldItemsLabel(window)),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.settings_footer),
                 style = MaterialTheme.typography.bodyLarge,
@@ -192,6 +225,13 @@ private fun strictnessLabel(level: NudityStrictness): Int = when (level) {
     NudityStrictness.Relaxed -> R.string.strictness_relaxed
     NudityStrictness.Balanced -> R.string.strictness_balanced
     NudityStrictness.Strict -> R.string.strictness_strict
+}
+
+private fun oldItemsLabel(window: OldItemMonths): Int = when (window) {
+    OldItemMonths.One -> R.string.old_items_1
+    OldItemMonths.Three -> R.string.old_items_3
+    OldItemMonths.Six -> R.string.old_items_6
+    OldItemMonths.Twelve -> R.string.old_items_12
 }
 
 private fun strictnessHelp(level: NudityStrictness): Int = when (level) {

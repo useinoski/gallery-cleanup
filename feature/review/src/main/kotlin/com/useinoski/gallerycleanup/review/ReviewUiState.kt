@@ -38,6 +38,8 @@ internal data class ReviewItem(
     val contentUri: String,
     /** [ReviewCategory.sensitive]. Plain and selected cells both read this. */
     val sensitive: Boolean,
+    /** File size, only on the Old items and Big files lists. The cell shows it. */
+    val sizeBytes: Long? = null,
 )
 
 /** Image 5 and video 5 are different files. The id alone is not a key. */
@@ -77,5 +79,6 @@ private fun ScanResult.toReviewItemOrNull(category: ReviewCategory): ReviewItem?
         mediaType = mediaType,
         contentUri = contentUri,
         sensitive = category.sensitive,
+        sizeBytes = sizeBytes,
     )
 }

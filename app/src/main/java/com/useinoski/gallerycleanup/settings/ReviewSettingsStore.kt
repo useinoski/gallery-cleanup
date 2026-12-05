@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.settings
 
+import com.useinoski.gallerycleanup.media.category.OldItemMonths
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.FlagPolicy
 
@@ -28,6 +29,10 @@ interface ReviewSettingsStore {
     /** The photo rules version the stored rows were scored with. See FlagPolicy.PHOTO_RULES_VERSION. */
     fun scoredPhotoRulesVersion(): Int
     fun markPhotoRulesScored(version: Int)
+
+    /** The Old items window. Read when the list is shown, not by the scan. */
+    fun oldItemMonths(): OldItemMonths = OldItemMonths.Six
+    fun setOldItemMonths(months: OldItemMonths) = Unit
 }
 
 /** Nothing persisted. For previews and for callers that have no preferences. */
@@ -36,6 +41,7 @@ class MemoryReviewSettings(
     private var strictness: NudityStrictness = NudityStrictness.DEFAULT,
     private var scored: NudityStrictness = NudityStrictness.DEFAULT,
     private var scoredPhotoRules: Int = FlagPolicy.PHOTO_RULES_VERSION,
+    private var oldMonths: OldItemMonths = OldItemMonths.Six,
 ) : ReviewSettingsStore {
     private var hidden: Set<MediaCategory> = hidden
 
@@ -61,5 +67,11 @@ class MemoryReviewSettings(
 
     override fun markPhotoRulesScored(version: Int) {
         scoredPhotoRules = version
+    }
+
+    override fun oldItemMonths(): OldItemMonths = oldMonths
+
+    override fun setOldItemMonths(months: OldItemMonths) {
+        oldMonths = months
     }
 }

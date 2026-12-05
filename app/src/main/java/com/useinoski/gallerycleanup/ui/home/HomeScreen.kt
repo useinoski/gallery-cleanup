@@ -329,9 +329,10 @@ internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.Videos -> R.string.label_videos
     MediaCategory.Music -> R.string.category_music
     MediaCategory.OtherAudio -> R.string.category_other_audio
+    MediaCategory.OldItems -> R.string.category_old_items
+    MediaCategory.BigFiles -> R.string.category_big_files
     MediaCategory.Screenshots,
     MediaCategory.ChatImages,
-    MediaCategory.OldItems,
     -> error("No Home tile for ${category.name}")
 }
 
