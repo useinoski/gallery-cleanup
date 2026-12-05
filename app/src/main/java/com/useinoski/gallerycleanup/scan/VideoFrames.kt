@@ -33,6 +33,7 @@ internal object VideoFrames {
         faces = mergeResults(frames.mapNotNull { it.faces }),
         labels = mergeResults(frames.mapNotNull { it.labels }),
         alcoholGambling = mergeResults(frames.mapNotNull { it.alcoholGambling }),
+        anime = mergeResults(frames.mapNotNull { it.anime }),
     )
 
     private fun mergeResults(results: List<DetectionResult>): DetectionResult? {

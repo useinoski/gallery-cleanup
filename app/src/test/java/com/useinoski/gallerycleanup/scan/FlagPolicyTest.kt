@@ -173,6 +173,36 @@ class FlagPolicyTest {
     }
 
     @Test
+    fun animeIsItsOwnListAndDoesNotChangeTheReviewRow() {
+        val drawing = ImageSignals(anime = anime(FlagPolicy.ANIME_THRESHOLD), faces = faces(1f))
+        assertEquals(setOf(MediaCategory.Anime, MediaCategory.People), FlagPolicy.categories(drawing))
+        // Anime has no stored bucket, so the face still decides the row.
+        assertEquals(ScanCategory.People, FlagPolicy.decide(drawing).category)
+
+        val alone = ImageSignals(anime = anime(0.99f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(alone))
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(alone).category)
+
+        val photo = ImageSignals(anime = anime(Math.nextDown(FlagPolicy.ANIME_THRESHOLD)))
+        assertTrue(FlagPolicy.categories(photo).isEmpty())
+
+        val nudeDrawing = ImageSignals(nsfw = nsfw(0.95f), anime = anime(0.95f))
+        assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Anime), FlagPolicy.categories(nudeDrawing))
+        assertEquals(ScanCategory.Sensitive, FlagPolicy.decide(nudeDrawing).category)
+    }
+
+    @Test
+    fun screenshotsAndTextImagesStayOutOfAnime() {
+        val chat = ImageSignals(anime = anime(0.99f), labels = labels(screen = FlagPolicy.SCREEN_THRESHOLD))
+        assertTrue(FlagPolicy.categories(chat).isEmpty())
+        val drawing = ImageSignals(
+            anime = anime(0.99f),
+            labels = labels(screen = Math.nextDown(FlagPolicy.SCREEN_THRESHOLD)),
+        )
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
+    }
+
+    @Test
     fun balancedIsTheOriginalCutoffPair() {
         assertEquals(FlagPolicy.BALANCED, FlagPolicy.thresholds(NudityStrictness.Balanced))
         assertEquals(FlagPolicy.SENSITIVE_NSFW, FlagPolicy.BALANCED.sensitive, 0f)
@@ -231,6 +261,8 @@ class FlagPolicyTest {
         modelVersion = "marqo-v1",
     )
 
+    private fun anime(score: Float) = animeResult(score)
+
     private fun faces(count: Float) = DetectionResult(
         scores = mapOf(FaceScanVersion.FACE_COUNT to count),
         detectorId = "mlkit-face-count",
@@ -242,12 +274,14 @@ class FlagPolicyTest {
         gambling: Float = 0f,
         money: Float = 0f,
         meme: Float = 0f,
+        screen: Float = 0f,
     ) = DetectionResult(
         scores = mapOf(
             LabelCategories.ALCOHOL to alcohol,
             LabelCategories.GAMBLING to gambling,
             LabelCategories.MONEY to money,
             LabelCategories.MEME to meme,
+            LabelCategories.SCREEN to screen,
         ),
         detectorId = "mlkit-image-labels-v1",
         modelVersion = "labels-v1",

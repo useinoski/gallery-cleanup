@@ -47,6 +47,27 @@ internal fun scaleCenterSquare(src: Bitmap, size: Int): OwnedBitmap {
 }
 
 /**
+ * Scales the whole picture to [size] x [size] without cropping, so a wide
+ * photo is squeezed. The anime model was trained on exactly that (its
+ * reference code resizes straight to the input size), and a center crop
+ * would drop the edges of a wide drawing.
+ */
+@SuppressLint("UseKtx")
+internal fun scaleSquash(src: Bitmap, size: Int): OwnedBitmap {
+    require(size > 0)
+    requireUsableBitmap(src)
+    val software = copyToArgb8888IfNeeded(src)
+    if (software.bitmap.width == size && software.bitmap.height == size) {
+        return software
+    }
+    return try {
+        OwnedBitmap(downsample(software.bitmap, size, size), recycleOnClose = true)
+    } finally {
+        software.close()
+    }
+}
+
+/**
  * Keeps aspect ratio. Used by face count and image labels, which are not square models.
  * Platform [Bitmap] calls are intentional. This module does not depend on core-ktx.
  */

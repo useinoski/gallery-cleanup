@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.detection
 
+import com.useinoski.gallerycleanup.detection.anime.AnimeVersions
 import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingVersions
 import com.useinoski.gallerycleanup.detection.nsfw.NsfwVersions
 import java.io.File
@@ -19,8 +20,10 @@ class ThirdPartyNoticesTest {
         assertTrue(text.contains("Apache License"))
         assertTrue(text.contains("Version 2.0, January 2004"))
         assertTrue(text.contains(NsfwVersions.SHA256))
+        assertTrue(text.contains(AnimeVersions.SHA256))
+        assertTrue(text.contains(AnimeVersions.ASSET_NAME))
         assertTrue(text.contains("No face is identified"))
         assertTrue(text.contains(AlcoholGamblingVersions.MODEL_SHA256))
-        assertEquals(5, ThirdPartyNotices.components.size)
+        assertEquals(6, ThirdPartyNotices.components.size)
     }
 }

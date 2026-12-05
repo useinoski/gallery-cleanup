@@ -53,6 +53,8 @@ class HomePendingCountsTest {
         add(1, MediaCategory.Immodest, scanCategory = ScanCategory.Sensitive)
         add(2, MediaCategory.Sensitive)
         add(3, MediaCategory.Experimental)
+        // An anime picture that matched nothing else keeps an Unflagged row.
+        add(15, MediaCategory.Anime)
         add(4, MediaCategory.Screenshots, scanCategory = ScanCategory.Screenshot)
         add(11, MediaCategory.ChatImages)
         add(5, MediaCategory.People, MediaCategory.Videos, type = MediaType.Video)
@@ -88,6 +90,7 @@ class HomePendingCountsTest {
             MediaCategory.Sensitive to listOf(2L),
             MediaCategory.Immodest to listOf(1L),
             MediaCategory.Experimental to listOf(3L),
+            MediaCategory.Anime to listOf(15L),
             MediaCategory.People to listOf(6L, 5L),
             MediaCategory.Videos to listOf(5L),
             MediaCategory.Music to listOf(7L),

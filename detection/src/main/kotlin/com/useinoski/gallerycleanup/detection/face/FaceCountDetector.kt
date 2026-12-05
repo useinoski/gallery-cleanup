@@ -2,7 +2,7 @@ package com.useinoski.gallerycleanup.detection.face
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.google.mlkit.common.MlKit
+import com.useinoski.gallerycleanup.detection.mlkit.MlKitStartup
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetector
@@ -83,7 +83,7 @@ class FaceCountDetector(
 
     private fun client(): FaceDetector {
         client?.let { return it }
-        MlKit.initialize(appContext)
+        MlKitStartup.start(appContext)
         val options = FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)

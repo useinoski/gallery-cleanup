@@ -38,6 +38,20 @@ class VideoFramesTest {
         assertEquals(0.30f, merged.labels!!.scores.getValue("Casino"), 0.0001f)
         assertEquals("marqo-nsfw-384", merged.nsfw!!.detectorId)
         assertNull(merged.faces)
+        assertNull(merged.anime)
+    }
+
+    @Test
+    fun oneAnimeFrameListsTheVideoUnderAnimeAndVideos() {
+        val merged = VideoFrames.merge(
+            listOf(
+                ImageSignals(nsfw = nsfw(0.05f), labels = labels(), anime = animeResult(0.10f)),
+                ImageSignals(nsfw = nsfw(0.05f), labels = labels(), anime = animeResult(0.95f)),
+            ),
+        )
+        assertEquals(0.95f, merged.anime!!.scores.getValue("anime"), 0.0001f)
+        assertEquals(setOf(MediaCategory.Anime, MediaCategory.Videos), FlagPolicy.videoCategories(merged))
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decideVideo(merged).category)
     }
 
     @Test

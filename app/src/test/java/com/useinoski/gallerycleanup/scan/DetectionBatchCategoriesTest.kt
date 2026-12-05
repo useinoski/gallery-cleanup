@@ -167,6 +167,30 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
+    fun anAnimePictureIsListedUnderAnimeAndItsRowStaysUnflagged() = runTest {
+        val item = recentItem(1)
+        val key = MediaKey(item.type, item.id)
+
+        observer { signals(anime = 0.97f) }.onBatch(listOf(item))
+
+        assertEquals(setOf(MediaCategory.Anime), analysis.categoriesByKey[key])
+        assertEquals(ScanCategory.Unflagged, analysis.upserted.single().category)
+    }
+
+    @Test
+    fun aMissingAnimeScorePreservesCategories() = runTest {
+        val item = recentItem(1)
+        val key = MediaKey(item.type, item.id)
+        val previous = setOf(MediaCategory.Anime)
+        analysis.categoriesByKey[key] = previous
+
+        observer { signals().copy(anime = null) }.onBatch(listOf(item))
+
+        assertEquals(previous, analysis.categoriesByKey[key])
+        assertTrue(analysis.categoryReplacements.isEmpty())
+    }
+
+    @Test
     fun aMissingDetectorPreservesCategoriesAndStillWritesTheReviewRow() = runTest {
         val item = recentItem(1)
         val key = MediaKey(item.type, item.id)
@@ -273,6 +297,46 @@ class DetectionBatchCategoriesTest {
             assertEquals(ScanCategory.Unflagged, rows.getValue(id).category)
             assertEquals(FlagPolicy.NONE, rows.getValue(id).modelVersion)
         }
+    }
+
+    @Test
+    fun anAnimeVideoIsListedUnderAnimeAndVideosAndAMissingAnimeScoreKeepsItsLists() = runTest {
+        val cartoon = recentItem(1, MediaType.Video)
+        val failed = recentItem(2, MediaType.Video)
+        val failedKey = MediaKey(failed.type, failed.id)
+        analysis.categoriesByKey[failedKey] = setOf(MediaCategory.Anime, MediaCategory.Videos)
+
+        observer { item -> if (item.id == 1L) signals(anime = 0.97f) else signals().copy(anime = null) }
+            .onBatch(listOf(cartoon, failed))
+
+        assertEquals(
+            setOf(MediaCategory.Anime, MediaCategory.Videos),
+            analysis.categoriesByKey[MediaKey(cartoon.type, cartoon.id)],
+        )
+        assertEquals(setOf(MediaCategory.Anime, MediaCategory.Videos), analysis.categoriesByKey[failedKey])
+        assertEquals(1, analysis.categoryReplacements.size)
+    }
+
+    @Test
+    fun withVideoScanningOffAVideoIsNotDecodedAndKeepsItsLists() = runTest {
+        val video = recentItem(1, MediaType.Video)
+        val photo = recentItem(2)
+        val key = MediaKey(video.type, video.id)
+        analysis.categoriesByKey[key] = setOf(MediaCategory.Sensitive, MediaCategory.Videos)
+        val decoded = mutableListOf<MediaType>()
+
+        observer(scanVideos = false) { item ->
+            decoded += item.type
+            signals(nsfw = 0.90f)
+        }.onBatch(listOf(video, photo))
+
+        assertEquals(listOf(MediaType.Image), decoded)
+        val row = analysis.upserted.single { it.key == key }
+        assertEquals(ScanCategory.Unflagged, row.category)
+        assertEquals(FlagPolicy.VIDEO_SKIPPED, row.modelVersion)
+        assertEquals(setOf(MediaCategory.Sensitive, MediaCategory.Videos), analysis.categoriesByKey[key])
+        // Never current, so the next scan with videos on scores it.
+        assertEquals(listOf(key), analysis.keysNeedingRescan(TEST_MODEL_VERSIONS))
     }
 
     @Test
@@ -391,8 +455,10 @@ class DetectionBatchCategoriesTest {
         records: AnalysisRecords = analysis,
         audioFacts: AudioFactsSource = AudioFactsSource.NONE,
         nudity: NudityThresholds = FlagPolicy.BALANCED,
+        scanVideos: Boolean = true,
         classify: suspend (MediaItem) -> ImageSignals,
     ) = DetectionBatchObserver(
+        scanVideos = scanVideos,
         results = records,
         parallelism = 1,
         categoryRule = standardCategoryRules(clock),
@@ -407,8 +473,14 @@ class DetectionBatchCategoriesTest {
     private fun recentAudio(id: Long, folder: String, name: String, mime: String): MediaItem =
         recentItem(id, MediaType.Audio).copy(path = folder + name, mimeType = mime)
 
-    private fun signals(nsfw: Float = 0.20f, faces: Float = 0f, meme: Float = 0f): ImageSignals =
+    private fun signals(
+        nsfw: Float = 0.20f,
+        faces: Float = 0f,
+        meme: Float = 0f,
+        anime: Float = 0.01f,
+    ): ImageSignals =
         peopleSignals(faces).copy(
+            anime = animeResult(anime),
             nsfw = DetectionResult(
                 scores = mapOf(MarqoNsfwDetector.LABEL_NSFW to nsfw),
                 detectorId = "marqo-nsfw-384",

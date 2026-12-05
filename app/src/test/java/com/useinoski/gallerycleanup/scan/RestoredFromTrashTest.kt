@@ -167,6 +167,7 @@ class RestoredFromTrashTest {
         peopleSignals().copy(
             nsfw = DetectionResult(emptyMap(), "nsfw-test", "v1"),
             labels = DetectionResult(emptyMap(), "labels-test", "v1"),
+            anime = animeResult(0f),
         )
     }
 

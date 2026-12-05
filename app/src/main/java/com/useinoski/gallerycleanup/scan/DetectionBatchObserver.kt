@@ -78,6 +78,11 @@ private object NoCategoryRule : CategoryRule {
  * including those of siblings that already finished. Partial photo access is
  * not a [SecurityException]; MediaStore just returns the smaller library.
  *
+ * [scanVideos] is the Home "Scan videos" switch, read once per pass. When it
+ * is off a video is not decoded: it gets an Unflagged row with
+ * [FlagPolicy.VIDEO_SKIPPED] and its category rows are left alone, so a
+ * later pass with videos on scores it.
+ *
  * [nudity] is the cutoff pair for the whole pass. The settings screen picks
  * it; [NudityRescore] reads it once when the pass opens.
  *
@@ -94,6 +99,7 @@ internal class DetectionBatchObserver(
     private val systemTrash: SystemTrash = SystemTrash.NONE,
     private val audioFacts: AudioFactsSource = AudioFactsSource.NONE,
     private val nudity: NudityThresholds = FlagPolicy.BALANCED,
+    private val scanVideos: Boolean = true,
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -219,6 +225,10 @@ internal class DetectionBatchObserver(
         } else {
             AudioFacts.NONE
         }
+        if (item.type == MediaType.Video && !scanVideos) {
+            val skipped = FlagDecision(ScanCategory.Unflagged, 0f, FlagPolicy.VIDEO_SKIPPED)
+            return ItemOutcome.Scored(row(item, skipped), categories = null)
+        }
         val signals = if (item.type == MediaType.Audio) null else classifyImage(item)
         val decision = when (item.type) {
             MediaType.Video -> FlagPolicy.decideVideo(checkNotNull(signals), nudity)
@@ -239,15 +249,15 @@ internal class DetectionBatchObserver(
     private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =
         when (type) {
             MediaType.Video -> {
-                // Faces are not used for videos, so only these two must be present.
+                // Faces are not used for videos, so only these three must be present.
                 val video = checkNotNull(signals)
-                if (video.nsfw == null || video.labels == null) null
+                if (video.nsfw == null || video.labels == null || video.anime == null) null
                 else FlagPolicy.videoCategories(video, nudity)
             }
             MediaType.Audio -> emptySet()
             MediaType.Image -> {
                 val image = checkNotNull(signals)
-                if (image.nsfw == null || image.faces == null || image.labels == null) null
+                if (image.nsfw == null || image.faces == null || image.labels == null || image.anime == null) null
                 else FlagPolicy.categories(image, nudity)
             }
         }

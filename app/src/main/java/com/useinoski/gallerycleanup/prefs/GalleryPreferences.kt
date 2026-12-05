@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.prefs
 
 import android.content.SharedPreferences
 import com.useinoski.gallerycleanup.model.MediaCategory
+import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
 
@@ -18,18 +19,33 @@ internal const val GALLERY_PREFS = "gallery_cleanup"
  */
 class GalleryPreferences(
     private val prefs: SharedPreferences,
-) : OnboardingStore, AudioScanStore, AskedPermissionStore, ReviewSettingsStore {
+) : OnboardingStore, AudioScanStore, VideoScanStore, AskedPermissionStore, ReviewSettingsStore,
+    AnimeScanStore {
 
     override fun isComplete(): Boolean = prefs.getBoolean(KEY_ONBOARDING, false)
 
+    /**
+     * Also records the current anime model as scored. Onboarding comes
+     * before the first scan, so a fresh install has no rows that predate the
+     * anime check, and its first scan should not classify every photo twice.
+     */
     override fun setComplete() {
-        prefs.edit().putBoolean(KEY_ONBOARDING, true).commit()
+        prefs.edit()
+            .putBoolean(KEY_ONBOARDING, true)
+            .putString(KEY_ANIME_SCORED, AnimeRescan.CURRENT)
+            .commit()
     }
 
     override fun isEnabled(): Boolean = prefs.getBoolean(KEY_AUDIO, false)
 
     override fun setEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUDIO, enabled).commit()
+    }
+
+    override fun isVideoScanEnabled(): Boolean = prefs.getBoolean(KEY_VIDEO, true)
+
+    override fun setVideoScanEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_VIDEO, enabled).commit()
     }
 
     override fun wasAsked(permission: String): Boolean = asked().contains(permission)
@@ -86,13 +102,22 @@ class GalleryPreferences(
         prefs.edit().putInt(KEY_PHOTO_RULES_SCORED, version).commit()
     }
 
+    /** Missing means the rows were scored before the anime check existed. */
+    override fun scoredAnimeModel(): String? = prefs.getString(KEY_ANIME_SCORED, null)
+
+    override fun markAnimeModelScored(model: String) {
+        prefs.edit().putString(KEY_ANIME_SCORED, model).commit()
+    }
+
     private companion object {
         const val KEY_ONBOARDING = "onboarding_complete"
         const val KEY_AUDIO = "audio_scanning_enabled"
+        const val KEY_VIDEO = "video_scanning_enabled"
         const val KEY_ASKED = "asked_permissions"
         const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
         const val KEY_NUDITY_STRICTNESS = "nudity_strictness"
         const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
         const val KEY_PHOTO_RULES_SCORED = "photo_rules_scored"
+        const val KEY_ANIME_SCORED = "anime_model_scored"
     }
 }
