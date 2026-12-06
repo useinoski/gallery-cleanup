@@ -548,6 +548,8 @@ internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.Experimental -> R.string.category_alcohol_gambling
     MediaCategory.Anime -> R.string.category_anime
     MediaCategory.People -> R.string.category_people
+    MediaCategory.Women -> R.string.category_women
+    MediaCategory.Men -> R.string.category_men
     MediaCategory.Videos -> R.string.label_videos
     MediaCategory.Music -> R.string.category_music
     MediaCategory.OtherAudio -> R.string.category_other_audio

@@ -69,6 +69,8 @@
     <string name="category_suggestive">Suggestive</string>
     <string name="category_alcohol_gambling">Experimental</string>
     <string name="category_people">People</string>
+    <string name="category_women">Women</string>
+    <string name="category_men">Men</string>
     <string name="category_anime">Anime</string>
     <string name="category_music">Music</string>
     <string name="category_other_audio">Voice notes and other audio</string>
@@ -88,6 +90,14 @@
     <string name="settings_back">Back</string>
     <string name="settings_lists_title">Lists to show</string>
     <string name="settings_lists_help">Turn off a list you do not want to review. It disappears from the home screen.</string>
+    <string name="settings_people_title">People filter</string>
+    <string name="settings_people_help">Pick whose pictures to gather for review. Tahir guesses from each face, on your phone, and can get it wrong.</string>
+    <string name="people_filter_off">Off</string>
+    <string name="people_filter_off_help">No Women or Men list.</string>
+    <string name="people_filter_women">Pictures of women</string>
+    <string name="people_filter_women_help">Photos with a woman or girl go into a Women list.</string>
+    <string name="people_filter_men">Pictures of men</string>
+    <string name="people_filter_men_help">Photos with a man or boy go into a Men list.</string>
     <string name="settings_nudity_title">Nudity filter</string>
     <string name="settings_nudity_help">How readily photos go into the Nudity and Suggestive lists.</string>
     <string name="settings_nudity_pending">Your lists still use the previous setting. Tap Scan for changes on the home screen to check your photos again. That scan takes longer than usual.</string>

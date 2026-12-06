@@ -10,6 +10,9 @@ import com.useinoski.gallerycleanup.scan.FlagPolicy
  * its Home tile and its review list, so turning it back on shows the list
  * again at once, without a rescan.
  *
+ * The [optInCategories] (the People filter's Women and Men lists) start
+ * hidden, and stay hidden until the user turns one on.
+ *
  * [nudityStrictness] is what the next scan uses. [scoredNudityStrictness] is
  * what the stored rows were scored with. They differ after the user changes
  * the setting and until a scan finishes its rescore pass. Neither is a
@@ -30,9 +33,15 @@ interface ReviewSettingsStore {
     fun markPhotoRulesScored(version: Int)
 }
 
+/**
+ * Lists that start hidden and appear only once the user turns them on: the
+ * People filter in Settings picks one of these (or neither).
+ */
+val optInCategories: Set<MediaCategory> = setOf(MediaCategory.Women, MediaCategory.Men)
+
 /** Nothing persisted. For previews and for callers that have no preferences. */
 class MemoryReviewSettings(
-    hidden: Set<MediaCategory> = emptySet(),
+    hidden: Set<MediaCategory> = optInCategories,
     private var strictness: NudityStrictness = NudityStrictness.DEFAULT,
     private var scored: NudityStrictness = NudityStrictness.DEFAULT,
     private var scoredPhotoRules: Int = FlagPolicy.PHOTO_RULES_VERSION,

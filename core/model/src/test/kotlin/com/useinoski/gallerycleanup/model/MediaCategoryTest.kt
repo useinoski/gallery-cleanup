@@ -20,6 +20,8 @@ class MediaCategoryTest {
             "other-audio" to MediaCategory.OtherAudio,
             "videos" to MediaCategory.Videos,
             "people" to MediaCategory.People,
+            "women" to MediaCategory.Women,
+            "men" to MediaCategory.Men,
             "experimental" to MediaCategory.Experimental,
             "anime" to MediaCategory.Anime,
         )

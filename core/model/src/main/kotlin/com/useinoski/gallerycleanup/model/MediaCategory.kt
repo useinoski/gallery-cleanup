@@ -29,7 +29,7 @@ package com.useinoski.gallerycleanup.model
  * - `Sensitive` → [Sensitive]
  * - `Immodest` → [Immodest]. It does not fold into [Sensitive].
  * - Historical `Screenshot` → `screenshots`.
- * - `People` → [People]
+ * - `People` → [People]. [Women] and [Men] live only in `item_category`.
  * - `Video` → [Videos]
  * - `Audio` → [Music] or [OtherAudio]. The stored row has no IS_MUSIC
  *   column, so the database alone cannot split it. The scanner reads the
@@ -148,6 +148,29 @@ enum class MediaCategory(
      */
     People(
         id = "people",
+        sensitive = false,
+        experimental = false,
+    ),
+
+    /**
+     * People photos where a face looks like a woman or a girl, for the
+     * People filter in Settings. A subset of [People]. The app only guesses
+     * from the face; it does not try to tell who the person is. Hidden until
+     * the user picks this filter. Thumbnails are not blurred.
+     */
+    Women(
+        id = "women",
+        sensitive = false,
+        experimental = false,
+    ),
+
+    /**
+     * People photos where a face looks like a man or a boy. The other half
+     * of the People filter; see [Women]. A photo of a man and a woman is in
+     * both lists.
+     */
+    Men(
+        id = "men",
         sensitive = false,
         experimental = false,
     ),

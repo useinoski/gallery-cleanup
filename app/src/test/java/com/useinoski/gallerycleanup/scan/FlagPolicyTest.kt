@@ -7,6 +7,7 @@ import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
 import com.useinoski.gallerycleanup.detection.label.LabelCategories
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.detection.people.PeopleGenderDetector
 import com.useinoski.gallerycleanup.detection.text.TextAmount
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.settings.NudityStrictness
@@ -15,6 +16,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FlagPolicyTest {
+    @Test
+    fun thePeopleFilterSortsAPeoplePhotoIntoWomenOrMen() {
+        val woman = ImageSignals(faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f))
+        assertEquals(setOf(MediaCategory.People, MediaCategory.Women), FlagPolicy.categories(woman))
+
+        // Unsure faces go in neither list, only People.
+        val unsure = ImageSignals(faces = faces(1f), gender = gender(woman = 0.6f, man = 0.4f))
+        assertEquals(setOf(MediaCategory.People), FlagPolicy.categories(unsure))
+
+        val man = ImageSignals(faces = faces(1f), gender = gender(woman = 0.1f, man = 0.9f))
+        assertEquals(setOf(MediaCategory.People, MediaCategory.Men), FlagPolicy.categories(man))
+
+        // A couple: one face is very woman-like, the other very man-like.
+        val couple = ImageSignals(faces = faces(2f), gender = gender(woman = 0.95f, man = 0.9f))
+        assertEquals(
+            setOf(MediaCategory.People, MediaCategory.Women, MediaCategory.Men),
+            FlagPolicy.categories(couple),
+        )
+
+        // The cutoff is inclusive.
+        val atCutoff = ImageSignals(
+            faces = faces(1f),
+            gender = gender(woman = FlagPolicy.WOMAN_THRESHOLD, man = Math.nextDown(FlagPolicy.MAN_THRESHOLD)),
+        )
+        assertEquals(setOf(MediaCategory.People, MediaCategory.Women), FlagPolicy.categories(atCutoff))
+    }
+
+    @Test
+    fun thePeopleFilterNeedsAPeoplePhotoAndDoesNotChangeTheStoredRow() {
+        // No face counted: the gender scores are ignored.
+        val noFace = ImageSignals(faces = faces(0f), gender = gender(woman = 0.9f, man = 0.1f))
+        assertTrue(FlagPolicy.categories(noFace).isEmpty())
+
+        // An anime drawing is not a person, so it is not in Women either.
+        val drawing = ImageSignals(anime = anime(0.99f), faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f))
+        assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
+
+        // ML Kit's "face" in a flower failed the real-face check: not People at all.
+        val flower = ImageSignals(faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f, realFaces = 0f))
+        assertTrue(FlagPolicy.categories(flower).isEmpty())
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(flower).category)
+
+        // The detector failed: still People, just not sorted.
+        val failed = ImageSignals(faces = faces(1f), gender = null)
+        assertEquals(setOf(MediaCategory.People), FlagPolicy.categories(failed))
+
+        val woman = ImageSignals(faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f))
+        assertEquals(ScanCategory.People, FlagPolicy.decide(woman).category)
+        // A video's frames have no faces checked, so no Women or Men list.
+        assertTrue(FlagPolicy.videoCategories(woman).isEmpty())
+    }
+
     @Test
     fun theAlcoholModelFlagsADrinkTheLabelerMissed() {
         val signals = ImageSignals(
@@ -382,6 +435,17 @@ class FlagPolicyTest {
         scores = mapOf(TextAmount.TEXT_AREA to area, TextAmount.TEXT_CHARS to chars),
         detectorId = TextAmount.ID,
         modelVersion = "text-v1",
+    )
+
+    private fun gender(woman: Float, man: Float, realFaces: Float = 1f) = DetectionResult(
+        scores = mapOf(
+            PeopleGenderDetector.WOMAN to woman,
+            PeopleGenderDetector.MAN to man,
+            PeopleGenderDetector.FACES_CHECKED to 1f,
+            PeopleGenderDetector.REAL_FACES to realFaces,
+        ),
+        detectorId = "tahir-people-gender",
+        modelVersion = "gender-v1",
     )
 
     private fun faces(count: Float) = DetectionResult(

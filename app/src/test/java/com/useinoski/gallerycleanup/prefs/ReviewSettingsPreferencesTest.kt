@@ -5,6 +5,7 @@ import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.scan.AnimeRescan
 import com.useinoski.gallerycleanup.scan.FlagPolicy
 import com.useinoski.gallerycleanup.settings.NudityStrictness
+import com.useinoski.gallerycleanup.settings.optInCategories
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -23,7 +24,8 @@ class ReviewSettingsPreferencesTest {
     @Test
     fun aFreshInstallShowsEveryListAtBalanced() {
         val prefs = GalleryPreferences(shared)
-        assertEquals(emptySet<MediaCategory>(), prefs.hiddenCategories())
+        // Every list but the People filter's, which waits for the user to pick it.
+        assertEquals(optInCategories, prefs.hiddenCategories())
         assertEquals(NudityStrictness.Balanced, prefs.nudityStrictness())
         assertEquals(NudityStrictness.Balanced, prefs.scoredNudityStrictness())
     }
@@ -58,7 +60,7 @@ class ReviewSettingsPreferencesTest {
         first.markNudityStrictnessScored(NudityStrictness.Relaxed)
 
         val second = GalleryPreferences(shared)
-        assertEquals(setOf(MediaCategory.People), second.hiddenCategories())
+        assertEquals(setOf(MediaCategory.People) + optInCategories, second.hiddenCategories())
         assertEquals(NudityStrictness.Strict, second.nudityStrictness())
         assertEquals(NudityStrictness.Relaxed, second.scoredNudityStrictness())
     }
@@ -70,8 +72,25 @@ class ReviewSettingsPreferencesTest {
             .putString("nudity_strictness", "extreme")
             .commit()
         val prefs = GalleryPreferences(shared)
-        assertEquals(setOf(MediaCategory.People), prefs.hiddenCategories())
+        assertEquals(setOf(MediaCategory.People) + optInCategories, prefs.hiddenCategories())
         assertEquals(NudityStrictness.Balanced, prefs.nudityStrictness())
+    }
+
+    @Test
+    fun thePeopleFilterListsStartHiddenAndRememberTheChoice() {
+        val first = GalleryPreferences(shared)
+        assertEquals(optInCategories, first.hiddenCategories())
+
+        first.setCategoryShown(MediaCategory.Women, shown = true)
+        assertEquals(setOf(MediaCategory.Men), GalleryPreferences(shared).hiddenCategories())
+
+        first.setCategoryShown(MediaCategory.Women, shown = false)
+        first.setCategoryShown(MediaCategory.Men, shown = true)
+        assertEquals(setOf(MediaCategory.Women), GalleryPreferences(shared).hiddenCategories())
+
+        // An old hidden-list entry for one of them does not override the shown set.
+        shared.edit().putStringSet("hidden_categories", setOf("men")).commit()
+        assertEquals(setOf(MediaCategory.Women), GalleryPreferences(shared).hiddenCategories())
     }
 
     @Test
