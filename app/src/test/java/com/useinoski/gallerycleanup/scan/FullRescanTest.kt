@@ -67,7 +67,8 @@ class FullRescanTest {
         }
 
         scan.run()
-        assertEquals(listOf(1L, 2L, 3L), imageCalls)
+        // The library pages newest first, so compare as sets.
+        assertEquals(setOf(1L, 2L, 3L), imageCalls.toSet())
 
         // Nothing changed, so a normal scan opens nothing.
         imageCalls.clear()
@@ -82,7 +83,8 @@ class FullRescanTest {
         requests.setFullRescanState(FullRescanState.Requested)
         scan.run()
         assertTrue("the walk starts from the beginning", library.scanRequests.isNotEmpty())
-        assertEquals("every file but the kept one is classified again", listOf(1L, 3L), imageCalls)
+        assertEquals("every file but the kept one is classified again", setOf(1L, 3L), imageCalls.toSet())
+        assertEquals("each once", 2, imageCalls.size)
         assertEquals(ScanPhase.Completed, scanStore.readRun().phase)
         assertEquals(4L, scanStore.readRun().completedVolumeGeneration)
         assertEquals(FullRescanState.None, requests.fullRescanState())
