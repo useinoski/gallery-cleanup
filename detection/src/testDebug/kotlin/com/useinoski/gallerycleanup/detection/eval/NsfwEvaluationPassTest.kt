@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.detection.eval
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -109,13 +110,20 @@ class NsfwEvaluationPassTest {
     @Test
     fun cancellationClosesTheSession() = runBlocking {
         var closed = false
+        val decoding = CompletableDeferred<Unit>()
         val pass = NsfwEvaluationPass(
             openSession = { closingSession(score = { _ -> 0.0 }, onClose = { closed = true }) },
-            decode = { _ -> awaitCancellation() },
+            decode = { _ ->
+                decoding.complete(Unit)
+                awaitCancellation()
+            },
         )
         val job = launch(Dispatchers.Default) {
             pass.run(mapOf(1L to NudityLabel.EXPLICIT))
         }
+        // Cancel only once the pass is running. Cancelling earlier can stop the
+        // job before it starts, so no session is ever opened (seen on Windows).
+        decoding.await()
         job.cancelAndJoin()
         assertTrue(closed)
     }

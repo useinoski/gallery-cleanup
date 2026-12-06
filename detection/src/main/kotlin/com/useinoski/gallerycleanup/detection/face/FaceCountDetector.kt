@@ -13,11 +13,14 @@ import com.useinoski.gallerycleanup.detection.image.capLongSide
 import com.useinoski.gallerycleanup.detection.image.requireUsableBitmap
 import com.useinoski.gallerycleanup.detection.mlkit.awaitResult
 import com.useinoski.gallerycleanup.detection.nsfw.checkOffMainThread
+import com.useinoski.gallerycleanup.detection.people.FaceBox
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Bundled ML Kit face detection. The result is a face count and nothing else.
+ * Bundled ML Kit face detection. The stored result is a face count and
+ * nothing else. [detect] also hands back the face boxes for the People filter.
  *
  * Landmarks, contours, smile classification, and tracking ids are turned off
  * and are not read. A tracking id is not a name, but this detector does not
@@ -50,7 +53,14 @@ class FaceCountDetector(
     /** Face detection does not want the caller to squash the photo into a square. */
     override val inputSizePx: Int = 0
 
-    override suspend fun classify(input: Bitmap): DetectionResult = withContext(Dispatchers.Default) {
+    override suspend fun classify(input: Bitmap): DetectionResult = detect(input).result
+
+    /**
+     * The face count, plus each face's box in [input]'s own pixels (scaled
+     * back if the photo was shrunk for ML Kit). The People filter crops
+     * these boxes; nothing else reads them, and they are not stored.
+     */
+    suspend fun detect(input: Bitmap): FaceScan = withContext(Dispatchers.Default) {
         checkOffMainThread()
         requireUsableBitmap(input)
         val scaled = capLongSide(input, maxLongSidePx)
@@ -59,13 +69,26 @@ class FaceCountDetector(
             val faces = synchronized(lock) {
                 check(!closed) { "detector is closed" }
                 client().process(image)
-            }.awaitResult()
-            // Size only. Do not read getTrackingId, landmarks, or contours.
-            val count = (faces ?: emptyList()).size.toFloat()
-            DetectionResult(
-                scores = mapOf(FaceScanVersion.FACE_COUNT to count),
-                detectorId = id,
-                modelVersion = modelVersion,
+            }.awaitResult() ?: emptyList()
+            // Size and position only. Do not read getTrackingId, landmarks, or contours.
+            val sx = input.width.toFloat() / scaled.bitmap.width
+            val sy = input.height.toFloat() / scaled.bitmap.height
+            val boxes = faces.map { face ->
+                val box = face.boundingBox
+                FaceBox(
+                    left = (box.left * sx).roundToInt().coerceIn(0, input.width),
+                    top = (box.top * sy).roundToInt().coerceIn(0, input.height),
+                    right = (box.right * sx).roundToInt().coerceIn(0, input.width),
+                    bottom = (box.bottom * sy).roundToInt().coerceIn(0, input.height),
+                )
+            }
+            FaceScan(
+                result = DetectionResult(
+                    scores = mapOf(FaceScanVersion.FACE_COUNT to faces.size.toFloat()),
+                    detectorId = id,
+                    modelVersion = modelVersion,
+                ),
+                boxes = boxes,
             )
         } finally {
             scaled.close()
@@ -100,3 +123,9 @@ class FaceCountDetector(
         }
     }
 }
+
+/** A face count result plus the face boxes it was counted from. */
+class FaceScan(
+    val result: DetectionResult,
+    val boxes: List<FaceBox>,
+)

@@ -9,6 +9,7 @@ import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceCountDetector
 import com.useinoski.gallerycleanup.detection.label.ImageLabelCategoryDetector
 import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
+import com.useinoski.gallerycleanup.detection.people.PeopleGenderDetector
 import com.useinoski.gallerycleanup.detection.text.TextAmountDetector
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaType
@@ -17,8 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Runs the five on-device detectors (NSFW, faces, labels, alcohol/gambling,
- * anime) on one upright, downscaled bitmap.
+ * Runs the on-device detectors (NSFW, faces, labels, alcohol/gambling,
+ * anime, and the People filter on any faces found) on one upright,
+ * downscaled bitmap.
  * A video is scored from a few sampled frames instead (all but faces).
  *
  * The detectors are created once for the scan and reused across its batches.
@@ -54,6 +56,7 @@ internal class OnDeviceImageClassifier(
         maxLongSidePx = maxLongSidePx,
     )
     private val alcoholGambling = AlcoholGamblingDetector(appContext)
+    private val gender = PeopleGenderDetector(appContext)
     private val anime = AnimeStyleDetector(appContext)
     private val text = TextAmountDetector(appContext)
 
@@ -72,9 +75,15 @@ internal class OnDeviceImageClassifier(
             } else {
                 null
             }
+            val faceScan = runStep("faces", item, bitmap) { faces.detect(bitmap) }
+            // The People filter only looks at photos that have a face.
+            val genderResult = faceScan?.boxes?.takeIf { it.isNotEmpty() }?.let { boxes ->
+                runDetector("gender", item, bitmap) { gender.classify(bitmap, boxes) }
+            }
             return ImageSignals(
                 nsfw = nsfwResult,
-                faces = runDetector("faces", item, bitmap) { faces.classify(bitmap) },
+                faces = faceScan?.result,
+                gender = genderResult,
                 labels = runDetector("labels", item, bitmap) { labels.classify(bitmap) },
                 alcoholGambling = runDetector("alcoholGambling", item, bitmap) {
                     alcoholGambling.classify(bitmap)
@@ -147,7 +156,11 @@ internal class OnDeviceImageClassifier(
                         try {
                             anime.close()
                         } finally {
-                            text.close()
+                            try {
+                                text.close()
+                            } finally {
+                                gender.close()
+                            }
                         }
                     }
                 }
@@ -160,7 +173,14 @@ internal class OnDeviceImageClassifier(
         item: MediaItem,
         bitmap: Bitmap,
         block: suspend () -> DetectionResult,
-    ): DetectionResult? {
+    ): DetectionResult? = runStep(name, item, bitmap, block)
+
+    private suspend fun <T : Any> runStep(
+        name: String,
+        item: MediaItem,
+        bitmap: Bitmap,
+        block: suspend () -> T,
+    ): T? {
         if (bitmap.isRecycled) return null
         return try {
             block()

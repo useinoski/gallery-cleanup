@@ -1,5 +1,8 @@
 package com.useinoski.gallerycleanup.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -595,6 +598,40 @@ class GalleryScreenTest {
 
         compose.onNodeWithText("Back").performClick()
         assertEquals(1, backs)
+    }
+
+    @Test
+    fun thePeopleFilterPicksWomenOrMenAndTheirSwitchesAreNotListed() {
+        var hidden by mutableStateOf(setOf(MediaCategory.Women, MediaCategory.Men))
+        compose.setContent {
+            GalleryTheme {
+                ReviewSettingsScreen(
+                    hiddenCategories = hidden,
+                    nudityStrictness = NudityStrictness.Balanced,
+                    rescorePending = false,
+                    onCategoryShown = { category, on -> hidden = if (on) hidden - category else hidden + category },
+                    onNudityStrictness = {},
+                    onBack = {},
+                )
+            }
+        }
+        // The Women and Men lists are picked here, not with a switch.
+        compose.onAllNodesWithText("Women").assertCountEquals(0)
+        compose.onAllNodesWithText("Men").assertCountEquals(0)
+        compose.onNodeWithText("Off").performScrollTo().assertIsSelected()
+
+        compose.onNodeWithText("Pictures of women").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(MediaCategory.Men), hidden)
+        compose.onNodeWithText("Pictures of women").assertIsSelected()
+
+        compose.onNodeWithText("Pictures of men").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(MediaCategory.Women), hidden)
+
+        compose.onNodeWithText("Off").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(setOf(MediaCategory.Women, MediaCategory.Men), hidden)
     }
 
     @Test

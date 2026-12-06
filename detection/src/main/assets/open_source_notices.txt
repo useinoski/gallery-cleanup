@@ -25,7 +25,8 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    Artifact: com.google.mlkit:face-detection:16.1.7
 
    The model is packaged in the app. It is used to count faces so a photo
-   with a person can be sent to manual review. No face is identified.
+   with a person can be sent to manual review, and to find the face boxes
+   the People filter looks at. No face is identified.
    Tracking ids, landmarks, and expressions are not requested.
 
 3. Google ML Kit image labeling (bundled)
@@ -75,6 +76,11 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    (alcohol_gambling_heads.bin) trained on photos from the Open Images
    dataset (annotations CC BY 4.0, images CC BY 2.0) and on synthetic text
    images. No training photo is included in the app.
+
+   The People filter runs the same file on a square around each face and
+   adds two more logistic heads (people_heads.bin), trained on crops from
+   Open Images: one checks that the crop is a real face, the other guesses
+   whether the face is a woman or a man. It does not identify anyone.
 
 Apache License 2.0, for the Marqo weights and LiteRT
 ---------------------------------------------------------
