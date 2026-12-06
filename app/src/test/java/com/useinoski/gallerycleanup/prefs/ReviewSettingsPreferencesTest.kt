@@ -80,4 +80,18 @@ class ReviewSettingsPreferencesTest {
         GalleryPreferences(shared).markPhotoRulesScored(FlagPolicy.PHOTO_RULES_VERSION)
         assertEquals(FlagPolicy.PHOTO_RULES_VERSION, GalleryPreferences(shared).scoredPhotoRulesVersion())
     }
+
+    @Test
+    fun aFullRescanRequestSurvivesARestartUntilCleared() {
+        assertEquals(FullRescanState.None, GalleryPreferences(shared).fullRescanState())
+        GalleryPreferences(shared).setFullRescanState(FullRescanState.Requested)
+        assertEquals(FullRescanState.Requested, GalleryPreferences(shared).fullRescanState())
+        GalleryPreferences(shared).setFullRescanState(FullRescanState.Walking)
+        assertEquals(FullRescanState.Walking, GalleryPreferences(shared).fullRescanState())
+        GalleryPreferences(shared).setFullRescanState(FullRescanState.None)
+        assertEquals(FullRescanState.None, GalleryPreferences(shared).fullRescanState())
+
+        shared.edit().putString("full_rescan_state", "SomeFutureState").commit()
+        assertEquals(FullRescanState.None, GalleryPreferences(shared).fullRescanState())
+    }
 }

@@ -40,6 +40,7 @@ import com.useinoski.gallerycleanup.permission.openAppSettings
 import com.useinoski.gallerycleanup.prefs.GalleryPreferences
 import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
 import com.useinoski.gallerycleanup.review.ReviewRoute
+import com.useinoski.gallerycleanup.scan.scanAppearsRunning
 import com.useinoski.gallerycleanup.ui.home.HomeScreen
 import com.useinoski.gallerycleanup.ui.home.HomeViewModel
 import com.useinoski.gallerycleanup.ui.navigation.GalleryDestination
@@ -144,6 +145,12 @@ fun GalleryApp(
                             onNudityStrictness = viewModel::setNudityStrictness,
                             onBack = { settingsOpen = false },
                             onOpenNotices = { noticesOpen = true },
+                            scanRunning = scanAppearsRunning(state.scan.phase, state.scanWorkActive),
+                            onRescanEverything = { includeKept ->
+                                viewModel.startFullRescan(includeKept)
+                                // Back to Home, where the scan's progress shows.
+                                settingsOpen = false
+                            },
                         )
                     } else if (openReview != null) {
                         ReviewRoute(

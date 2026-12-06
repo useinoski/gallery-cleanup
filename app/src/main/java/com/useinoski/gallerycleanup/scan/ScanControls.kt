@@ -3,6 +3,10 @@ package com.useinoski.gallerycleanup.scan
 import android.content.Context
 import androidx.work.WorkManager
 import com.useinoski.gallerycleanup.model.ScanProgress
+import com.useinoski.gallerycleanup.prefs.FullRescanState
+import com.useinoski.gallerycleanup.prefs.FullRescanStore
+import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
+import com.useinoski.gallerycleanup.prefs.GalleryPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -26,6 +30,16 @@ interface ScanControls {
 
     fun start()
     fun cancel()
+
+    /**
+     * Settings > Rescan everything. Records the request, returns kept items
+     * to pending when [includeKept] is true, then starts the scan. The next
+     * pass walks the whole library from the beginning; see [FullRescan].
+     * The screen offers this only while no scan is running.
+     */
+    suspend fun startFullRescan(includeKept: Boolean) {
+        start()
+    }
 
     /**
      * When [workActive] is false and the stored run is still `Running`, mark
@@ -54,7 +68,32 @@ class WorkManagerScanControls(
         cancelLibraryScan(workManager)
     }
 
+    override suspend fun startFullRescan(includeKept: Boolean) {
+        requestFullRescan(
+            requests = GalleryPreferences(
+                appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
+            ),
+            includeKept = includeKept,
+            resetKept = { ScanRuntime.store(appContext).resetReviewed() },
+        )
+        start()
+    }
+
     override suspend fun settleIfIdle(workActive: Boolean) {
         abandonRunIfNoWork(ScanRuntime.store(appContext), workActive)
     }
+}
+
+/**
+ * The writes behind [ScanControls.startFullRescan], apart from WorkManager,
+ * so a JVM test can check them. Kept items go back to pending before the
+ * scan starts, so the walk classifies them too.
+ */
+internal suspend fun requestFullRescan(
+    requests: FullRescanStore,
+    includeKept: Boolean,
+    resetKept: suspend () -> Unit,
+) {
+    if (includeKept) resetKept()
+    requests.setFullRescanState(FullRescanState.Requested)
 }

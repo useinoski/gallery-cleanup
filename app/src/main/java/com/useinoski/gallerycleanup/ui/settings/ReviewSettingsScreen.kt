@@ -13,10 +13,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -24,6 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -58,7 +65,19 @@ fun ReviewSettingsScreen(
     onNudityStrictness: (NudityStrictness) -> Unit,
     onBack: () -> Unit,
     onOpenNotices: () -> Unit = {},
+    scanRunning: Boolean = false,
+    onRescanEverything: (includeKept: Boolean) -> Unit = {},
 ) {
+    var confirmRescan by rememberSaveable { mutableStateOf(false) }
+    if (confirmRescan) {
+        RescanEverythingDialog(
+            onConfirm = { includeKept ->
+                confirmRescan = false
+                onRescanEverything(includeKept)
+            },
+            onDismiss = { confirmRescan = false },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -164,6 +183,22 @@ fun ReviewSettingsScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
+            SectionTitle(R.string.settings_rescan_title)
+            Text(
+                text = stringResource(
+                    if (scanRunning) R.string.settings_rescan_busy else R.string.settings_rescan_help,
+                ),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { confirmRescan = true },
+                enabled = !scanRunning,
+            ) {
+                Text(stringResource(R.string.settings_rescan_button))
+            }
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.settings_footer),
                 style = MaterialTheme.typography.bodyLarge,
@@ -175,6 +210,59 @@ fun ReviewSettingsScreen(
             }
         }
     }
+}
+
+/**
+ * Confirms "Rescan everything". Kept items stay kept unless the box is
+ * ticked; trashed items are not touched either way.
+ */
+@Composable
+private fun RescanEverythingDialog(
+    onConfirm: (includeKept: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var includeKept by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_rescan_dialog_title)) },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.settings_rescan_dialog_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = includeKept,
+                            role = Role.Checkbox,
+                            onValueChange = { checked -> includeKept = checked },
+                        )
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = includeKept, onCheckedChange = null)
+                    Text(
+                        text = stringResource(R.string.settings_rescan_include_kept),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(includeKept) }) {
+                Text(stringResource(R.string.settings_rescan_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_rescan_cancel))
+            }
+        },
+    )
 }
 
 @Composable
