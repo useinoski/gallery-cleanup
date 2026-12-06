@@ -184,20 +184,20 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun rescanEverythingPassesTheKeptChoiceAndIsIgnoredWhileAScanRuns() {
+    fun rescanEverythingDelegatesAndIsIgnoredWhileAScanRuns() {
         val scans = FakeScans()
         val viewModel = HomeViewModel(FakeMediaRepository(), MemoryOnboarding(true), MemoryAudio(false), scans)
-        viewModel.startFullRescan(includeKept = true)
-        assertEquals(listOf(true), scans.fullRescans)
+        viewModel.startFullRescan()
+        assertEquals(1, scans.fullRescans)
 
         scans.setWorkActive(true)
-        viewModel.startFullRescan(includeKept = false)
-        assertEquals(listOf(true), scans.fullRescans)
+        viewModel.startFullRescan()
+        assertEquals(1, scans.fullRescans)
 
         scans.setWorkActive(false)
         scans.publish(ScanProgress(phase = ScanPhase.Running, byType = emptyList(), detail = null))
-        viewModel.startFullRescan(includeKept = false)
-        assertEquals(listOf(true), scans.fullRescans)
+        viewModel.startFullRescan()
+        assertEquals(1, scans.fullRescans)
     }
 
     @Test
@@ -344,10 +344,10 @@ private class FakeScans : ScanControls {
     var starts: Int = 0
     var cancels: Int = 0
     val settled = mutableListOf<Boolean>()
-    val fullRescans = mutableListOf<Boolean>()
+    var fullRescans: Int = 0
 
-    override suspend fun startFullRescan(includeKept: Boolean) {
-        fullRescans += includeKept
+    override suspend fun startFullRescan() {
+        fullRescans += 1
     }
 
     override fun start() {

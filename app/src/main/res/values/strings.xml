@@ -103,12 +103,11 @@
     <string name="settings_nudity_pending">Your lists still use the previous setting. Tap Scan for changes on the home screen to check your photos again. That scan takes longer than usual.</string>
     <string name="settings_footer">Turned-off lists are still checked on this phone, so turning one back on shows it right away. Nothing is uploaded.</string>
     <string name="settings_rescan_title">Full rescan</string>
-    <string name="settings_rescan_help">Check every photo, video and audio file again from the beginning, with the latest checks. Use it if your lists look wrong or out of date. It takes as long as your first scan.</string>
+    <string name="settings_rescan_help">Start over from zero: every list is cleared and every photo, video and audio file is checked again with the latest checks. It takes as long as your first scan.</string>
     <string name="settings_rescan_busy">A scan is running. You can rescan everything when it finishes, or after you cancel it on the home screen.</string>
     <string name="settings_rescan_button">Rescan everything</string>
     <string name="settings_rescan_dialog_title">Rescan everything?</string>
-    <string name="settings_rescan_dialog_body">Every file is checked again and your lists are rebuilt. Items you kept stay kept, and items in the trash stay in the trash. This takes as long as your first scan.</string>
-    <string name="settings_rescan_include_kept">Also check items I kept</string>
+    <string name="settings_rescan_dialog_body">All your lists are cleared, including items you kept, and every file is checked again from the beginning. Files already in the trash stay there. This takes as long as your first scan.</string>
     <string name="settings_rescan_confirm">Rescan</string>
     <string name="settings_rescan_cancel">Cancel</string>
     <string name="settings_notices">Open-source notices</string>

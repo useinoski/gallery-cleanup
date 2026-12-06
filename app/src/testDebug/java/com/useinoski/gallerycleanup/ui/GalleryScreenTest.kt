@@ -692,8 +692,8 @@ class GalleryScreenTest {
     }
 
     @Test
-    fun rescanEverythingAsksFirstAndKeepsKeptItemsUnlessTicked() {
-        val asked = mutableListOf<Boolean>()
+    fun rescanEverythingAsksFirst() {
+        var asked = 0
         compose.setContent {
             GalleryTheme {
                 ReviewSettingsScreen(
@@ -703,24 +703,19 @@ class GalleryScreenTest {
                     onCategoryShown = { _, _ -> },
                     onNudityStrictness = {},
                     onBack = {},
-                    onRescanEverything = { includeKept -> asked += includeKept },
+                    onRescanEverything = { asked += 1 },
                 )
             }
         }
         compose.onNodeWithText("Rescan everything").performScrollTo().performClick()
         compose.onNodeWithText("Rescan everything?").assertIsDisplayed()
+        compose.onNodeWithText("including items you kept", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
-        assertEquals(emptyList<Boolean>(), asked)
+        assertEquals(0, asked)
 
         compose.onNodeWithText("Rescan everything").performScrollTo().performClick()
         compose.onNodeWithText("Rescan").performClick()
-        assertEquals(listOf(false), asked)
-
-        compose.onNodeWithText("Rescan everything").performScrollTo().performClick()
-        compose.onNodeWithText("Also check items I kept").assertIsOff()
-        compose.onNodeWithText("Also check items I kept").performClick()
-        compose.onNodeWithText("Rescan").performClick()
-        assertEquals(listOf(false, true), asked)
+        assertEquals(1, asked)
     }
 
     @Test

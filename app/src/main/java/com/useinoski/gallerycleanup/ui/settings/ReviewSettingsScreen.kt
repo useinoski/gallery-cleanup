@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,14 +67,14 @@ fun ReviewSettingsScreen(
     onBack: () -> Unit,
     onOpenNotices: () -> Unit = {},
     scanRunning: Boolean = false,
-    onRescanEverything: (includeKept: Boolean) -> Unit = {},
+    onRescanEverything: () -> Unit = {},
 ) {
     var confirmRescan by rememberSaveable { mutableStateOf(false) }
     if (confirmRescan) {
         RescanEverythingDialog(
-            onConfirm = { includeKept ->
+            onConfirm = {
                 confirmRescan = false
-                onRescanEverything(includeKept)
+                onRescanEverything()
             },
             onDismiss = { confirmRescan = false },
         )
@@ -221,47 +220,25 @@ fun ReviewSettingsScreen(
 }
 
 /**
- * Confirms "Rescan everything". Kept items stay kept unless the box is
- * ticked; trashed items are not touched either way.
+ * Confirms "Rescan everything". Every list is emptied, kept and trashed
+ * choices included, and the scan starts over.
  */
 @Composable
 private fun RescanEverythingDialog(
-    onConfirm: (includeKept: Boolean) -> Unit,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var includeKept by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_rescan_dialog_title)) },
         text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.settings_rescan_dialog_body),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = includeKept,
-                            role = Role.Checkbox,
-                            onValueChange = { checked -> includeKept = checked },
-                        )
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = includeKept, onCheckedChange = null)
-                    Text(
-                        text = stringResource(R.string.settings_rescan_include_kept),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.settings_rescan_dialog_body),
+                style = MaterialTheme.typography.bodyLarge,
+            )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(includeKept) }) {
+            TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.settings_rescan_confirm))
             }
         },

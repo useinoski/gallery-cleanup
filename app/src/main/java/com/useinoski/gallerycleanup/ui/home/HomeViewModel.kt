@@ -136,10 +136,10 @@ class HomeViewModel(
      * running pass already read its settings, and a reset under it would be
      * overwritten when it saves. Settings disables the button then.
      */
-    fun startFullRescan(includeKept: Boolean) {
+    fun startFullRescan() {
         val current = _state.value
         if (scanAppearsRunning(current.scan.phase, current.scanWorkActive)) return
-        viewModelScope.launch { scans.startFullRescan(includeKept) }
+        viewModelScope.launch { scans.startFullRescan() }
     }
 
     fun cancelScan() {

@@ -32,12 +32,12 @@ interface ScanControls {
     fun cancel()
 
     /**
-     * Settings > Rescan everything. Records the request, returns kept items
-     * to pending when [includeKept] is true, then starts the scan. The next
-     * pass walks the whole library from the beginning; see [FullRescan].
+     * Settings > Rescan everything. Empties every list (kept and trashed
+     * choices included), records the request, then starts the scan. The
+     * next pass walks the whole library from the beginning; see [FullRescan].
      * The screen offers this only while no scan is running.
      */
-    suspend fun startFullRescan(includeKept: Boolean) {
+    suspend fun startFullRescan() {
         start()
     }
 
@@ -68,13 +68,12 @@ class WorkManagerScanControls(
         cancelLibraryScan(workManager)
     }
 
-    override suspend fun startFullRescan(includeKept: Boolean) {
+    override suspend fun startFullRescan() {
         requestFullRescan(
             requests = GalleryPreferences(
                 appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
             ),
-            includeKept = includeKept,
-            resetKept = { ScanRuntime.store(appContext).resetReviewed() },
+            clearResults = { ScanRuntime.store(appContext).clearResults() },
         )
         start()
     }
@@ -86,14 +85,14 @@ class WorkManagerScanControls(
 
 /**
  * The writes behind [ScanControls.startFullRescan], apart from WorkManager,
- * so a JVM test can check them. Kept items go back to pending before the
- * scan starts, so the walk classifies them too.
+ * so a JVM test can check them. The lists are emptied before the request is
+ * recorded, so a crash in between leaves empty lists and a plain scan, never
+ * a full walk over stale rows.
  */
 internal suspend fun requestFullRescan(
     requests: FullRescanStore,
-    includeKept: Boolean,
-    resetKept: suspend () -> Unit,
+    clearResults: suspend () -> Unit,
 ) {
-    if (includeKept) resetKept()
+    clearResults()
     requests.setFullRescanState(FullRescanState.Requested)
 }

@@ -30,7 +30,7 @@ class FullRescanTest {
     private val reduced = setOf(FlagPolicy.AUDIO_RULE)
 
     @Test
-    fun aRequestedRescanWalksAnUnchangedLibraryAgainAndSkipsOnlyKeptItems() = runTest {
+    fun aRequestedRescanWalksAnUnchangedLibraryAgainAndChecksEveryFile() = runTest {
         val library = ScanMemoryLibrary(
             listOf(
                 scannedRow(id = 1, generation = 4),
@@ -77,14 +77,17 @@ class FullRescanTest {
         assertTrue(library.scanRequests.isEmpty())
         assertTrue(imageCalls.isEmpty())
 
-        // The user kept photo 2, then asked to rescan everything.
+        // The user kept photo 2, then asked to rescan everything. That
+        // empties every list, kept choices included.
         analysis.rows[MediaKey(MediaType.Image, 2)] =
             analysis.rows.getValue(MediaKey(MediaType.Image, 2)).copy(kept = true)
-        requests.setFullRescanState(FullRescanState.Requested)
+        requestFullRescan(requests, clearResults = { analysis.rows.clear() })
+        assertTrue(analysis.rows.isEmpty())
         scan.run()
         assertTrue("the walk starts from the beginning", library.scanRequests.isNotEmpty())
-        assertEquals("every file but the kept one is classified again", setOf(1L, 3L), imageCalls.toSet())
-        assertEquals("each once", 2, imageCalls.size)
+        assertEquals("every file is classified again", setOf(1L, 2L, 3L), imageCalls.toSet())
+        assertEquals("each once", 3, imageCalls.size)
+        assertEquals(setOf(1L, 2L, 3L), analysis.rows.keys.map { key -> key.id }.toSet())
         assertEquals(ScanPhase.Completed, scanStore.readRun().phase)
         assertEquals(4L, scanStore.readRun().completedVolumeGeneration)
         assertEquals(FullRescanState.None, requests.fullRescanState())
@@ -162,16 +165,16 @@ class FullRescanTest {
     }
 
     @Test
-    fun keptItemsReturnToPendingOnlyWhenAsked() = runTest {
+    fun theListsAreEmptiedBeforeTheRequestIsRecorded() = runTest {
         val requests = MemoryFullRescanStore()
-        var resets = 0
-        requestFullRescan(requests, includeKept = false, resetKept = { resets += 1 })
-        assertEquals(0, resets)
-        assertEquals(FullRescanState.Requested, requests.fullRescanState())
-
-        requests.setFullRescanState(FullRescanState.None)
-        requestFullRescan(requests, includeKept = true, resetKept = { resets += 1 })
-        assertEquals(1, resets)
+        val order = mutableListOf<String>()
+        requestFullRescan(
+            requests,
+            clearResults = {
+                order += "clear:" + requests.fullRescanState().name
+            },
+        )
+        assertEquals(listOf("clear:None"), order)
         assertEquals(FullRescanState.Requested, requests.fullRescanState())
     }
 

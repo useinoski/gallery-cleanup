@@ -370,6 +370,19 @@ class RoomScanResultStore internal constructor(
     }
 
     /**
+     * Settings > Rescan everything: every review row and every list
+     * membership is deleted, kept and trashed ones included, so every list
+     * is empty until the next scan fills it again. `media_item`, the
+     * checkpoint and the run are left for the scan to manage.
+     */
+    suspend fun clearResults() {
+        database.withTransaction {
+            itemCategories.deleteAll()
+            results.deleteAll()
+        }
+    }
+
+    /**
      * Every kept item becomes pending again. Trashed rows are not changed.
      * The next scan may replace a row that this call returned to pending.
      */

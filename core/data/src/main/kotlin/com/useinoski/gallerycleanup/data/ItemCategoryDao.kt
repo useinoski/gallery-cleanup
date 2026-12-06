@@ -48,6 +48,9 @@ abstract class ItemCategoryDao {
     )
     abstract suspend fun deleteByTypeAndIds(type: MediaType, ids: List<Long>)
 
+    @Query("DELETE FROM item_category")
+    abstract suspend fun deleteAll()
+
     @Query(
         """
         SELECT category_id FROM item_category

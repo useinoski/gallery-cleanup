@@ -146,8 +146,8 @@ fun GalleryApp(
                             onBack = { settingsOpen = false },
                             onOpenNotices = { noticesOpen = true },
                             scanRunning = scanAppearsRunning(state.scan.phase, state.scanWorkActive),
-                            onRescanEverything = { includeKept ->
-                                viewModel.startFullRescan(includeKept)
+                            onRescanEverything = {
+                                viewModel.startFullRescan()
                                 // Back to Home, where the scan's progress shows.
                                 settingsOpen = false
                             },

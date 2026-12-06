@@ -6,7 +6,8 @@ import com.useinoski.gallerycleanup.prefs.FullRescanState
 import com.useinoski.gallerycleanup.prefs.FullRescanStore
 
 /**
- * "Rescan everything" from Settings: the next scan checks every photo,
+ * "Rescan everything" from Settings: every list is emptied (kept and trashed
+ * choices too, see [requestFullRescan]) and the next scan checks every photo,
  * video and audio file again, from the beginning, with the current models
  * and cutoffs.
  *
@@ -17,11 +18,11 @@ import com.useinoski.gallerycleanup.prefs.FullRescanStore
  * pages the whole library. Every file goes through [DetectionBatchObserver]
  * again, which replaces each pending row with a fresh result.
  *
- * Kept rows are skipped, as on any scan. The Settings dialog can return them
- * to pending first ([com.useinoski.gallerycleanup.data.RoomScanResultStore.resetReviewed])
- * when the user asks for that. Trashed rows stay trashed: those files are in
- * the system trash and MediaStore does not return them. A file the user has
- * restored from the trash comes back to pending, as on any scan.
+ * The review rows were deleted when the user confirmed
+ * ([com.useinoski.gallerycleanup.data.RoomScanResultStore.clearResults]), so
+ * nothing is kept any more and every file the walk returns gets a new row.
+ * Files in the system trash are not returned by MediaStore and get no row;
+ * one the user restores later is found as a new file.
  *
  * The walk already classified every file with the current models, so while
  * this is [active] the rescan pass after it should only retry failures.
