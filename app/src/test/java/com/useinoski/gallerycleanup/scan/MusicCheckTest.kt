@@ -52,8 +52,8 @@ class MusicCheckTest {
 
     @Test
     fun theCutoffIsInclusive() {
-        assertTrue(FlagPolicy.hasMusic(music(FlagPolicy.MUSIC_THRESHOLD)))
-        assertFalse(FlagPolicy.hasMusic(music(FlagPolicy.MUSIC_THRESHOLD - 0.01f)))
+        assertTrue(FlagPolicy.hasMusic(music(FlagPolicy.MUSIC_SHARE_THRESHOLD)))
+        assertFalse(FlagPolicy.hasMusic(music(FlagPolicy.MUSIC_SHARE_THRESHOLD - 0.01f)))
         assertFalse(FlagPolicy.hasMusic(null))
     }
 
@@ -77,12 +77,12 @@ class MusicCheckTest {
     }
 
     @Test
-    fun shortFilesAreHeardWholeAndLongOnesInSixClips() {
+    fun shortFilesAreHeardWholeAndLongOnesInEightClips() {
         assertEquals(listOf(AudioClips.Clip(0L, 12_000_000L)), AudioClips.plan(12_000_000L))
         assertEquals(listOf(AudioClips.Clip(0L, AudioClips.WHOLE_FILE_LIMIT_US)), AudioClips.plan(0L))
         val hour = 3_600_000_000L
         val clips = AudioClips.plan(hour)
-        assertEquals(6, clips.size)
+        assertEquals(8, clips.size)
         assertTrue(clips.all { clip -> clip.lengthUs == AudioClips.CLIP_US })
         assertTrue(clips.all { clip -> clip.startUs >= 0 && clip.startUs + clip.lengthUs <= hour })
         assertEquals(clips.sortedBy { clip -> clip.startUs }, clips)
@@ -158,7 +158,7 @@ class MusicCheckTest {
     private fun cleanFrames() = ImageSignals(nsfw = nsfw(0.05f), labels = labels())
 
     private fun music(score: Float) = DetectionResult(
-        scores = mapOf(MusicMath.MUSIC to score, MusicMath.WINDOWS to 24f),
+        scores = mapOf(MusicMath.MUSIC to score, MusicMath.MUSIC_SHARE to score, MusicMath.WINDOWS to 32f),
         detectorId = MusicDetector.ID,
         modelVersion = MusicDetector.MODEL_VERSION,
     )

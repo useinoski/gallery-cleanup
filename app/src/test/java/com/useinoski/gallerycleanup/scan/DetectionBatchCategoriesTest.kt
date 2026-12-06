@@ -291,7 +291,7 @@ class DetectionBatchCategoriesTest {
             classifyAudio = { item ->
                 listened += item.id
                 heard[item.id]?.let { score ->
-                    DetectionResult(mapOf(MusicMath.MUSIC to score), MusicDetector.ID, MusicDetector.MODEL_VERSION)
+                    DetectionResult(mapOf(MusicMath.MUSIC_SHARE to score), MusicDetector.ID, MusicDetector.MODEL_VERSION)
                 }
             },
             classifyImage = { error("audio is not decoded as a picture") },

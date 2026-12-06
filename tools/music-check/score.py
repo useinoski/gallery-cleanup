@@ -4,7 +4,7 @@ Usage: python3 -I score.py FILE...   (needs ffmpeg, numpy, ai-edge-litert)
 
 Prints, per file, the values MusicMath.summarize stores: music (second-highest
 window), share of music windows, instrument, voice and speech. The app lists a
-file as music when music >= FlagPolicy.MUSIC_THRESHOLD (0.50).
+file as music when share >= FlagPolicy.MUSIC_SHARE_THRESHOLD (0.30).
 """
 import json
 import pathlib
@@ -17,9 +17,9 @@ from ai_edge_litert.interpreter import Interpreter
 MODEL = pathlib.Path(__file__).resolve().parents[2] / "detection/src/main/assets/yamnet_float32_mediapipe_v1.tflite"
 N = 15600
 MUSIC, SPEECH = 132, 0
-INSTRUMENTS, GENRES, VOICE = range(133, 211), range(211, 277), range(24, 33)
+INSTRUMENTS, GENRES, VOICE, CHANT = range(133, 211), range(211, 277), range(24, 33), [27, 28]
 WHOLE_US, CLIP_US = 30_000_000, 4_000_000
-POSITIONS = [0.08, 0.24, 0.40, 0.56, 0.72, 0.88]
+POSITIONS = [0.06, 0.18, 0.30, 0.42, 0.54, 0.66, 0.78, 0.90]
 
 
 def duration_us(path):
@@ -76,9 +76,10 @@ def main():
         s = np.array(rows)
         inst = np.maximum(s[:, INSTRUMENTS].max(1), s[:, GENRES].max(1))
         music = second(s[:, MUSIC])
-        print(f"{pathlib.Path(path).name[:50]:50s} music={music:.2f} share={np.mean(s[:, MUSIC] >= .5):.2f} "
+        share = float(np.mean((s[:, MUSIC] >= .5) & (s[:, CHANT].max(1) < 0.10)))
+        print(f"{pathlib.Path(path).name[:50]:50s} music={music:.2f} share={share:.2f} "
               f"instrument={second(inst):.2f} voice={s[:, VOICE].max(1).mean():.2f} "
-              f"speech={s[:, SPEECH].mean():.2f} windows={len(s)} -> {'MUSIC' if music >= 0.5 else 'no music'}")
+              f"speech={s[:, SPEECH].mean():.2f} windows={len(s)} -> {'MUSIC' if share >= 0.30 else 'no music'}")
 
 
 if __name__ == "__main__":

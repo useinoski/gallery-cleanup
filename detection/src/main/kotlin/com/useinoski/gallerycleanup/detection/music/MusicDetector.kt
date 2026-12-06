@@ -104,8 +104,11 @@ class MusicDetector(
     companion object {
         const val ID = "yamnet-music"
 
-        /** Model plus preprocessing (resampler, window rule, summary). Change it when either changes. */
-        const val MODEL_VERSION = "yamnet-f32-mediapipe1|v1"
+        /**
+         * Model plus preprocessing (resampler, window rule, summary). Change it when either changes.
+         * v2: recitation (Chant/Mantra) windows do not count toward the music share.
+         */
+        const val MODEL_VERSION = "yamnet-f32-mediapipe1|v2"
         const val ASSET_NAME = "yamnet_float32_mediapipe_v1.tflite"
 
         /** storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite, unmodified. */

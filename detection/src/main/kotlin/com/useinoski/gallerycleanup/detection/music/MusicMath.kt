@@ -32,6 +32,17 @@ object MusicMath {
     /** A window counts as music when its Music score reaches this (for [MUSIC_SHARE]). */
     const val WINDOW_MUSIC_CUTOFF = 0.5f
 
+    /** Chant and Mantra: what the model calls Quran recitation. */
+    val CHANT_CLASSES: IntRange = 27..28
+
+    /**
+     * A window whose Chant or Mantra score reaches this is not counted as
+     * music, even with a high Music score. Recitation windows the model also
+     * calls music had a median Chant/Mantra of 0.15 to 0.26 (usein's three
+     * recitations, 2026-12-06); instrumental and sung music had 0.00.
+     */
+    const val WINDOW_CHANT_LIMIT = 0.10f
+
     /** Result keys. */
     const val MUSIC = "music"
     const val MUSIC_SHARE = "music_share"
@@ -161,7 +172,8 @@ object MusicMath {
      *   only one window). One odd window, a ringtone or a car passing, does
      *   not make a whole video music.
      * - [MUSIC_SHARE]: share of windows whose Music score reached
-     *   [WINDOW_MUSIC_CUTOFF].
+     *   [WINDOW_MUSIC_CUTOFF] while Chant and Mantra stayed under
+     *   [WINDOW_CHANT_LIMIT]. This is what the scan decides on.
      * - [INSTRUMENT]: the same second-highest rule, on each window's
      *   strongest instrument or genre class. Voice alone (recitation, a
      *   voice-only nasheed) keeps this low even when Music is high.
@@ -186,7 +198,9 @@ object MusicMath {
         windowScores.forEachIndexed { index, scores ->
             require(scores.size >= CLASS_COUNT) { "expected $CLASS_COUNT scores, got ${scores.size}" }
             music[index] = scores[MUSIC_CLASS]
-            if (scores[MUSIC_CLASS] >= WINDOW_MUSIC_CUTOFF) musicWindows++
+            if (scores[MUSIC_CLASS] >= WINDOW_MUSIC_CUTOFF && maxIn(scores, CHANT_CLASSES) < WINDOW_CHANT_LIMIT) {
+                musicWindows++
+            }
             instrument[index] = maxOf(maxIn(scores, INSTRUMENT_CLASSES), maxIn(scores, GENRE_CLASSES))
             voice += maxIn(scores, VOICE_CLASSES)
             speech += scores[SPEECH_CLASS]

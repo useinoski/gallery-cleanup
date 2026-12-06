@@ -23,7 +23,7 @@ internal object AudioClips {
     const val WHOLE_FILE_LIMIT_US = 30_000_000L
 
     /** Clip centres as fractions of the duration. Skips the very start and end (intros, silence). */
-    val POSITIONS: List<Double> = listOf(0.08, 0.24, 0.40, 0.56, 0.72, 0.88)
+    val POSITIONS: List<Double> = listOf(0.06, 0.18, 0.30, 0.42, 0.54, 0.66, 0.78, 0.90)
 
     /** An unknown duration (0 or less) listens to the first [WHOLE_FILE_LIMIT_US]. */
     fun plan(durationUs: Long): List<Clip> {

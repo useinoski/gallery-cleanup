@@ -187,15 +187,18 @@ internal object FlagPolicy {
     const val ANIME_RULES_VERSION = 5
 
     /**
-     * Music: the music model's [MusicMath.MUSIC] score (the second-highest
-     * window, so one stray window does not count) at or above this.
+     * Music: at least this share of the windows heard
+     * ([MusicMath.MUSIC_SHARE]: Music score 0.5 or more, Chant and Mantra
+     * under 0.1).
      *
-     * First pass. On instrumental and sung test tracks every music window
-     * scored 0.76 to 0.98 and plain speech 0.00. Recitation, adhan and
-     * voice-only nasheeds still have to be checked on real clips before
-     * this is tuned; [MusicMath.INSTRUMENT] is stored for that.
+     * A share, not the loudest window, because Quran recitation has short
+     * stretches the model calls music. usein's three recitation uploads
+     * (2026-12-06) had up to 19% of windows with Music over 0.5; with the
+     * Chant/Mantra rule that falls to 0 to 4%. Music tracks had 80 to 100%,
+     * and speech with background music 10 dB under the voice 35 to 80%.
+     * Music 20 dB under speech is mostly missed.
      */
-    const val MUSIC_THRESHOLD = 0.50f
+    const val MUSIC_SHARE_THRESHOLD = 0.30f
 
     /**
      * Bump when the music rule or model changes, so [VideoMusicRescan]
@@ -295,8 +298,8 @@ internal object FlagPolicy {
         // Frames win the stored row; music lists the video when nothing on screen did.
         val music = signals.music
         if (music != null && hasMusic(music)) {
-            val score = music.scores[MusicMath.MUSIC] ?: 0f
-            return FlagDecision(ScanCategory.Video, score, DetectionScoring.reviewIdentity(music))
+            val share = music.scores[MusicMath.MUSIC_SHARE] ?: 0f
+            return FlagDecision(ScanCategory.Video, share, DetectionScoring.reviewIdentity(music))
         }
         return decision
     }
@@ -313,10 +316,10 @@ internal object FlagPolicy {
         return if (matched.isEmpty()) matched else matched + MediaCategory.Videos
     }
 
-    /** True when [music] reached [MUSIC_THRESHOLD]. Null (not checked, or failed) is false. */
+    /** True when [music] reached [MUSIC_SHARE_THRESHOLD]. Null (not checked, or failed) is false. */
     fun hasMusic(music: DetectionResult?): Boolean {
-        val score = music?.scores?.get(MusicMath.MUSIC) ?: return false
-        return DetectionScoring.exceeds(score, MUSIC_THRESHOLD)
+        val share = music?.scores?.get(MusicMath.MUSIC_SHARE) ?: return false
+        return DetectionScoring.exceeds(share, MUSIC_SHARE_THRESHOLD)
     }
 
     /**

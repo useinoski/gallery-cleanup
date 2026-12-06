@@ -73,8 +73,20 @@ class MusicMathTest {
         assertEquals(0f, MusicMath.summarize(emptyList()).getValue(MusicMath.MUSIC), 0f)
     }
 
-    private fun window(music: Float = 0f, instrument: Float = 0f, speech: Float = 0f): FloatArray =
+    @Test
+    fun recitationWindowsTheModelAlsoCallsMusicDoNotCount() {
+        val scores = listOf(
+            window(music = 0.74f, chant = 0.26f),
+            window(music = 0.60f, chant = 0.15f),
+            window(music = 0.90f, chant = 0.0f),
+            window(music = 0.05f, chant = 0.40f),
+        )
+        assertEquals(0.25f, MusicMath.summarize(scores).getValue(MusicMath.MUSIC_SHARE), 1e-6f)
+    }
+
+    private fun window(music: Float = 0f, instrument: Float = 0f, speech: Float = 0f, chant: Float = 0f): FloatArray =
         FloatArray(MusicMath.CLASS_COUNT).also { scores ->
+            scores[MusicMath.CHANT_CLASSES.first] = chant
             scores[MusicMath.MUSIC_CLASS] = music
             scores[MusicMath.INSTRUMENT_CLASSES.first + 3] = instrument
             scores[MusicMath.SPEECH_CLASS] = speech
