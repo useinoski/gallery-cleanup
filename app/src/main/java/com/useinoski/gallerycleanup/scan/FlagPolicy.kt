@@ -170,18 +170,22 @@ internal object FlagPolicy {
      * v7: stricter Nudity/Suggestive cutoffs; pages, screenshots, and anime
      * drawings need a higher NSFW score.
      * v8: the People filter's Women and Men lists (photos with faces need a look).
+     * v9: a real-face check (flowers left out of People) and 0.8 Women/Men cutoffs.
      */
-    const val PHOTO_RULES_VERSION = 8
+    const val PHOTO_RULES_VERSION = 9
 
     /**
-     * People filter cutoffs on [PeopleGenderDetector] scores. Every face
-     * gets a woman score; the man score is 1 minus it. At 0.5 each face
-     * lands in exactly one of the two lists. On 7,974 Open Images faces the
-     * head trained on 28,000 others put 94.8% of them in the right list.
+     * People filter cutoffs on [PeopleGenderDetector] scores. Every real face
+     * gets a woman score; the man score is 1 minus it. On 7,974 held-out
+     * Open Images faces, 0.5 put 94.8% in the right list but 4.8% of the
+     * Women list were men, and the A56 showed men there (2026-12-06). At 0.8
+     * the Women list catches 87% of women and 1.7% of it is men (many of
+     * those are mislabeled in the dataset); the Men list catches 85% of men
+     * and 1.8% of it is women. A face between 0.2 and 0.8 is in neither.
      * A photo with a man and a woman is in both.
      */
-    const val WOMAN_THRESHOLD = 0.5f
-    const val MAN_THRESHOLD = 0.5f
+    const val WOMAN_THRESHOLD = 0.8f
+    const val MAN_THRESHOLD = 0.8f
 
     /**
      * Anime probability at or above this lists the photo under Anime.
@@ -293,11 +297,9 @@ internal object FlagPolicy {
             return FlagDecision(ScanCategory.AlcoholGambling, vice.second, DetectionScoring.reviewIdentity(vice.first))
         }
         val faces = signals.faces
-        if (faces != null) {
+        if (faces != null && hasPerson(signals)) {
             val count = faces.scores[FaceScanVersion.FACE_COUNT] ?: 0f
-            if (DetectionScoring.exceeds(count, FACE_THRESHOLD)) {
-                return FlagDecision(ScanCategory.People, count, DetectionScoring.reviewIdentity(faces))
-            }
+            return FlagDecision(ScanCategory.People, count, DetectionScoring.reviewIdentity(faces))
         }
         return FlagDecision(ScanCategory.Unflagged, 0f, NONE)
     }
@@ -317,8 +319,7 @@ internal object FlagPolicy {
 
         // ML Kit sometimes finds a face in a drawing; an Anime picture is not a person.
         val anime = isAnime(signals)
-        val faces = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: 0f
-        if (!anime && DetectionScoring.exceeds(faces, FACE_THRESHOLD)) {
+        if (!anime && hasPerson(signals)) {
             add(MediaCategory.People)
             addAll(genderCategories(signals.gender))
         }
@@ -376,6 +377,20 @@ internal object FlagPolicy {
         val gambling = LabelCategories.gamblingScore(labels.scores, MONEY_WEIGHT)
         if (DetectionScoring.exceeds(gambling, LABEL_THRESHOLD)) return labels to gambling
         return null
+    }
+
+    /**
+     * True when ML Kit counted a face and, if the People check ran, at least
+     * one of the checked faces passed its real-face head
+     * ([PeopleGenderDetector.REAL_FACES]). ML Kit finds "faces" in flowers
+     * and patterns; on the A56 those landed in People and Women. If the
+     * People check failed or did not run, the face count alone decides.
+     */
+    private fun hasPerson(signals: ImageSignals): Boolean {
+        val count = signals.faces?.scores?.get(FaceScanVersion.FACE_COUNT) ?: return false
+        if (!DetectionScoring.exceeds(count, FACE_THRESHOLD)) return false
+        val real = signals.gender?.scores?.get(PeopleGenderDetector.REAL_FACES) ?: return true
+        return DetectionScoring.exceeds(real, FACE_THRESHOLD)
     }
 
     /**

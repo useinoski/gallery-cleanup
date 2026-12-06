@@ -21,7 +21,11 @@ class FlagPolicyTest {
         val woman = ImageSignals(faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f))
         assertEquals(setOf(MediaCategory.People, MediaCategory.Women), FlagPolicy.categories(woman))
 
-        val man = ImageSignals(faces = faces(1f), gender = gender(woman = 0.2f, man = 0.8f))
+        // Unsure faces go in neither list, only People.
+        val unsure = ImageSignals(faces = faces(1f), gender = gender(woman = 0.6f, man = 0.4f))
+        assertEquals(setOf(MediaCategory.People), FlagPolicy.categories(unsure))
+
+        val man = ImageSignals(faces = faces(1f), gender = gender(woman = 0.1f, man = 0.9f))
         assertEquals(setOf(MediaCategory.People, MediaCategory.Men), FlagPolicy.categories(man))
 
         // A couple: one face is very woman-like, the other very man-like.
@@ -48,6 +52,11 @@ class FlagPolicyTest {
         // An anime drawing is not a person, so it is not in Women either.
         val drawing = ImageSignals(anime = anime(0.99f), faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f))
         assertEquals(setOf(MediaCategory.Anime), FlagPolicy.categories(drawing))
+
+        // ML Kit's "face" in a flower failed the real-face check: not People at all.
+        val flower = ImageSignals(faces = faces(1f), gender = gender(woman = 0.9f, man = 0.1f, realFaces = 0f))
+        assertTrue(FlagPolicy.categories(flower).isEmpty())
+        assertEquals(ScanCategory.Unflagged, FlagPolicy.decide(flower).category)
 
         // The detector failed: still People, just not sorted.
         val failed = ImageSignals(faces = faces(1f), gender = null)
@@ -428,11 +437,12 @@ class FlagPolicyTest {
         modelVersion = "text-v1",
     )
 
-    private fun gender(woman: Float, man: Float) = DetectionResult(
+    private fun gender(woman: Float, man: Float, realFaces: Float = 1f) = DetectionResult(
         scores = mapOf(
             PeopleGenderDetector.WOMAN to woman,
             PeopleGenderDetector.MAN to man,
             PeopleGenderDetector.FACES_CHECKED to 1f,
+            PeopleGenderDetector.REAL_FACES to realFaces,
         ),
         detectorId = "tahir-people-gender",
         modelVersion = "gender-v1",

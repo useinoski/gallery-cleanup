@@ -8,7 +8,7 @@ On-device image detectors behind `MediaDetector`. Nothing in this module opens a
 | --- | --- | --- |
 | `MarqoNsfwDetector` | `marqo-nsfw-384` | `NSFW` and `SFW` probabilities. Softmax of the model's two logits. |
 | `FaceCountDetector` | `mlkit-face-count` | `face_count`. A count, not a probability and not an identity. `detect` also returns the face boxes. |
-| `PeopleGenderDetector` | `tahir-people-gender` | `woman`, `man`, `faces_checked`. Runs the TinyCLIP file on a square around each of the 4 largest faces, plus `people_gender_head.bin` (see `tools/people-gender`). Not an identity. |
+| `PeopleGenderDetector` | `tahir-people-gender` | `woman`, `man`, `faces_checked`. Runs the TinyCLIP file on a square around each of the 4 largest faces, plus `people_heads.bin` (real-face check and woman/man) (see `tools/people-gender`). Not an identity. |
 | `ImageLabelCategoryDetector` | `mlkit-image-labels-v1` | `alcohol`, `gambling`, `money`. `meme` only when the caller asks. |
 | `AnimeStyleDetector` | `anime-real-cls` | `anime` and `real` probabilities, straight from the model's softmax. |
 

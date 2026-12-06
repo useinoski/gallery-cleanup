@@ -78,9 +78,9 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    images. No training photo is included in the app.
 
    The People filter runs the same file on a square around each face and
-   adds one more logistic head (people_gender_head.bin), trained on face
-   boxes from Open Images, that guesses whether the face is a woman or a
-   man. It does not identify anyone.
+   adds two more logistic heads (people_heads.bin), trained on crops from
+   Open Images: one checks that the crop is a real face, the other guesses
+   whether the face is a woman or a man. It does not identify anyone.
 
 Apache License 2.0, for the Marqo weights and LiteRT
 ---------------------------------------------------------

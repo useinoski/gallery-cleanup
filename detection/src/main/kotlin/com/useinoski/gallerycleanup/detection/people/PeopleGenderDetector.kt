@@ -28,11 +28,13 @@ import org.tensorflow.lite.Interpreter
  * For each of the [PeopleGenderVersions.MAX_FACES] largest faces it crops a
  * square around the face ([PeopleGenderMath.cropRect]), squashes it to
  * 224 x 224, runs the TinyCLIP image model (the same file the alcohol check
- * uses), and applies one logistic head. Nothing leaves the phone, and the
+ * uses), and applies two logistic heads: is this a real face (ML Kit also
+ * finds "faces" in flowers), and is it a woman. Nothing leaves the phone, and the
  * app does not try to tell who the person is.
  *
  * [classify] returns [WOMAN] and [MAN] scores in 0..1 (the most woman-like
- * and the most man-like face) and [FACES_CHECKED]. It does not apply a
+ * and the most man-like real face), [FACES_CHECKED], and [REAL_FACES]
+ * ([PeopleGenderMath.photoScores]). It does not apply a
  * cutoff. With no faces it does not run the model and scores 0.
  */
 class PeopleGenderDetector(
@@ -42,7 +44,7 @@ class PeopleGenderDetector(
     private val appContext = context.applicationContext
     private val lock = Any()
     private var interpreter: Interpreter? = null
-    private var head: PeopleGenderHead? = null
+    private var heads: PeopleHeads? = null
     private var closed = false
     private val size = PeopleGenderVersions.INPUT_SIZE
     private val input = ByteBuffer.allocateDirect(size * size * 3 * Float.SIZE_BYTES)
@@ -57,24 +59,24 @@ class PeopleGenderDetector(
         checkOffMainThread()
         requireUsableBitmap(photo)
         val picked = PeopleGenderMath.largest(faces)
-        val womanScores = ArrayList<Float>(picked.size)
+        val faceScores = ArrayList<FaceScores>(picked.size)
         for (face in picked) {
             val crop = cropFace(photo, face)
             try {
-                womanScores += synchronized(lock) {
+                faceScores += synchronized(lock) {
                     check(!closed) { "detector is closed" }
                     val runtime = interpreter()
                     crop.getPixels(pixels, 0, size, 0, 0, size, size)
                     AlcoholGamblingMath.packRgb(pixels, this@PeopleGenderDetector.input)
                     runtime.run(this@PeopleGenderDetector.input, output)
-                    checkNotNull(head).womanScore(output[0])
+                    checkNotNull(heads).scores(output[0])
                 }
             } finally {
                 crop.recycle()
             }
         }
         DetectionResult(
-            scores = PeopleGenderMath.photoScores(womanScores),
+            scores = PeopleGenderMath.photoScores(faceScores),
             detectorId = id,
             modelVersion = modelVersion,
         )
@@ -105,8 +107,8 @@ class PeopleGenderDetector(
 
     private fun interpreter(): Interpreter {
         interpreter?.let { return it }
-        head = PeopleGenderHead.parse(
-            appContext.assets.open(PeopleGenderVersions.HEAD_ASSET).use { it.readBytes() },
+        heads = PeopleHeads.parse(
+            appContext.assets.open(PeopleGenderVersions.HEADS_ASSET).use { it.readBytes() },
         )
         val options = Interpreter.Options()
             .setNumThreads(cpuThreads.coerceIn(1, 8))
@@ -121,5 +123,6 @@ class PeopleGenderDetector(
         const val WOMAN: String = "woman"
         const val MAN: String = "man"
         const val FACES_CHECKED: String = "faces_checked"
+        const val REAL_FACES: String = "real_faces"
     }
 }

@@ -1,6 +1,6 @@
 # People filter head (women / men)
 
-How `detection/src/main/assets/people_gender_head.bin` was made (2026-12-05).
+How `detection/src/main/assets/people_heads.bin` was made (2026-12-05, v2 2026-12-06).
 Run on Linux with Python 3 (`pip install ai-edge-litert numpy pillow scikit-learn pandas`).
 Scripts use `/tmp/g`, `/tmp/gs` and `/tmp/gimgs`; nothing here runs in the app build.
 
@@ -22,9 +22,15 @@ model the alcohol check already uses (`alcohol_gambling_tinyclip_vit40m_dynint8.
    inside the photo (same maths as `PeopleGenderMath.cropRect`), squashes it
    to 224 x 224 and runs the shipped TinyCLIP LiteRT file. Crop scales 1.0
    and 2.2 were 1.4 and 0.5 points worse.
-4. **Head.** `train2.py` trains a logistic regression on the train faces and
-   tests on the 7,974 validation/test faces. `final.py` refits on all of them
-   (C = 0.3) and writes the asset.
+4. **Woman head.** `train2.py` trains a logistic regression on the train
+   faces and tests on the 7,974 validation/test faces.
+5. **Real-face head (v2).** On the A56, ML Kit found "faces" in flower
+   photos and the woman head put 42% of flower crops in Women. `select_neg.py`
+   picks 16,000 face-sized crops of flowers, plants, animals, food, toys and
+   street scenes from photos with no person boxed; `face_head.py` trains a
+   face vs not-face head (C = 1, balanced) and tests on held-out crops.
+6. `cut.py` prints the Women/Men list trade-off per cutoff. `final.py` refits
+   both heads on everything and writes the asset (face head first).
 
 ## Results (train faces -> validation/test faces, cutoff 0.5)
 
@@ -42,3 +48,20 @@ that are plainly wrong (a woman boxed as `Man` and the other way round), so
 the real rate is a little higher. 92% of faces score below 0.3 or above 0.7,
 and those are 97.5% right. Faces turned sideways or upside down, babies,
 masks and very dark photos are the usual misses.
+
+## v2 (2026-12-06): real-face check and stricter cutoffs
+
+The A56 showed men in the Women list and flowers in Women.
+
+Real-face head at 0.5 (held-out): keeps 99.4% of real faces, lets through
+0.2% of the non-face crops (0 of the flower crops, 0.7% of animals). A
+photo whose checked "faces" all fail it is not People at all.
+
+Woman/man cutoff (train faces -> held-out faces):
+
+| Cutoff | Women caught | Men in Women list | Men caught | Women in Men list |
+|---|---|---|---|---|
+| 0.5 (v1) | 94.5% | 4.8% | 95.0% | 5.8% |
+| 0.7 | 90.7% | 2.5% | 89.5% | 2.6% |
+| 0.8 (v2) | 87.1% | 1.7% | 85.0% | 1.8% |
+| 0.9 | 79.9% | 0.8% | 77.4% | 1.0% |

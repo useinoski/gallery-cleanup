@@ -12,22 +12,31 @@ import kotlin.math.roundToInt
  * Versions and asset names for [PeopleGenderDetector].
  *
  * The feature model is the same TinyCLIP ViT-40M/32 file the alcohol check
- * uses (no second model in the APK). One logistic head, trained on face
- * crops from Open Images (see `tools/people-gender/README.md`), turns a
- * face's embedding into the chance that it is a woman or a girl.
+ * uses (no second model in the APK). Two logistic heads, trained on crops
+ * from Open Images (see `tools/people-gender/README.md`), turn a crop's
+ * embedding into the chance that it is a real human face (ML Kit also finds
+ * "faces" in flowers and patterns) and the chance that the face is a woman
+ * or a girl.
  *
- * Bump [MODEL_VERSION] when the head, the crop, or the feature model changes.
- * Cutoffs live in the app's FlagPolicy, not here.
+ * Bump [MODEL_VERSION] when a head, the crop, [FACE_CUTOFF], or the feature
+ * model changes. The woman/man cutoffs live in the app's FlagPolicy.
  */
 internal object PeopleGenderVersions {
     const val ID = "tahir-people-gender"
-    const val MODEL_VERSION = "tinyclip-vit40m32-dynint8-openimages-face-head-v1-crop1.6"
+    const val MODEL_VERSION = "tinyclip-vit40m32-dynint8-openimages-heads-v2-face0.5-crop1.6"
 
-    const val HEAD_ASSET = "people_gender_head.bin"
-    const val HEAD_SHA256 = "f737159c34c8d6a7790035638cb9c84e137c3ba4aa867f9717248330c8a5e022"
+    const val HEADS_ASSET = "people_heads.bin"
+    const val HEADS_SHA256 = "dc465104276c62f07c4845f7b6a5942a84c376450e2dcbc47db93e17f890ccf9"
 
     const val INPUT_SIZE = 224
     const val FEATURES = 512
+
+    /**
+     * A crop must score at least this on the face head to count as a person.
+     * On held-out crops it kept 99.4% of real faces and let through 0.2% of
+     * flower, animal, food, and toy crops (none of the flowers).
+     */
+    const val FACE_CUTOFF = 0.5f
 
     /** The square crop is this many times the face box's longer side, so hair and headscarf are in it. */
     const val CROP_SCALE = 1.6f
@@ -42,38 +51,54 @@ data class FaceBox(val left: Int, val top: Int, val right: Int, val bottom: Int)
     val height: Int get() = bottom - top
 }
 
+/** One face crop's two scores, each 0..1. */
+internal data class FaceScores(val face: Float, val woman: Float)
+
 /**
- * One logistic head over the 512 TinyCLIP features. The asset holds
- * little-endian float32 values: 512 weights, then the bias.
+ * Two logistic heads over the 512 TinyCLIP features. The asset holds
+ * little-endian float32 values: face weights (512), face bias, woman
+ * weights (512), woman bias.
  */
-internal class PeopleGenderHead(
-    private val weights: FloatArray,
-    private val bias: Float,
+internal class PeopleHeads(
+    private val faceWeights: FloatArray,
+    private val faceBias: Float,
+    private val womanWeights: FloatArray,
+    private val womanBias: Float,
 ) {
     init {
-        require(weights.size == PeopleGenderVersions.FEATURES)
+        require(faceWeights.size == PeopleGenderVersions.FEATURES)
+        require(womanWeights.size == PeopleGenderVersions.FEATURES)
     }
 
-    /** The chance, 0..1, that this face is a woman or a girl. */
-    fun womanScore(features: FloatArray): Float {
+    fun scores(features: FloatArray): FaceScores {
         require(features.size == PeopleGenderVersions.FEATURES) {
             "expected ${PeopleGenderVersions.FEATURES} features, got ${features.size}"
         }
-        var sum = bias.toDouble()
-        for (i in features.indices) sum += features[i].toDouble() * weights[i].toDouble()
-        return (1.0 / (1.0 + exp(-sum))).toFloat()
+        return FaceScores(
+            face = logistic(features, faceWeights, faceBias),
+            woman = logistic(features, womanWeights, womanBias),
+        )
     }
 
     companion object {
-        const val BYTE_SIZE = (PeopleGenderVersions.FEATURES + 1) * Float.SIZE_BYTES
+        const val BYTE_SIZE = (PeopleGenderVersions.FEATURES + 1) * 2 * Float.SIZE_BYTES
 
-        fun parse(bytes: ByteArray): PeopleGenderHead {
-            require(bytes.size == BYTE_SIZE) { "head asset is ${bytes.size} bytes, expected $BYTE_SIZE" }
+        fun parse(bytes: ByteArray): PeopleHeads {
+            require(bytes.size == BYTE_SIZE) { "heads asset is ${bytes.size} bytes, expected $BYTE_SIZE" }
             val floats = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-            val weights = FloatArray(PeopleGenderVersions.FEATURES).also { floats.get(it) }
-            return PeopleGenderHead(weights, floats.get())
+            val n = PeopleGenderVersions.FEATURES
+            val face = FloatArray(n).also { floats.get(it) }
+            val faceBias = floats.get()
+            val woman = FloatArray(n).also { floats.get(it) }
+            return PeopleHeads(face, faceBias, woman, floats.get())
         }
     }
+}
+
+private fun logistic(features: FloatArray, weights: FloatArray, bias: Float): Float {
+    var sum = bias.toDouble()
+    for (i in features.indices) sum += features[i].toDouble() * weights[i].toDouble()
+    return (1.0 / (1.0 + exp(-sum))).toFloat()
 }
 
 internal object PeopleGenderMath {
@@ -101,14 +126,21 @@ internal object PeopleGenderMath {
             .take(limit)
 
     /**
-     * Scores for one photo from the per-face woman scores: [PeopleGenderDetector.WOMAN] is
-     * the highest woman score, [PeopleGenderDetector.MAN] the highest man score
-     * (1 minus the woman score). A photo of a man and a woman scores high on
-     * both. No faces scores 0 on both.
+     * Scores for one photo from its checked faces. Crops below
+     * [PeopleGenderVersions.FACE_CUTOFF] on the face head are not people and
+     * are dropped. Of the rest, [PeopleGenderDetector.WOMAN] is the highest
+     * woman score and [PeopleGenderDetector.MAN] the highest man score (1
+     * minus the woman score), so a photo of a man and a woman scores high on
+     * both. [PeopleGenderDetector.REAL_FACES] counts the faces kept. No real
+     * face scores 0 on both.
      */
-    fun photoScores(womanScores: List<Float>): Map<String, Float> = linkedMapOf(
-        PeopleGenderDetector.WOMAN to (womanScores.maxOrNull() ?: 0f),
-        PeopleGenderDetector.MAN to (womanScores.maxOfOrNull { 1f - it } ?: 0f),
-        PeopleGenderDetector.FACES_CHECKED to womanScores.size.toFloat(),
-    )
+    fun photoScores(faces: List<FaceScores>): Map<String, Float> {
+        val real = faces.filter { it.face >= PeopleGenderVersions.FACE_CUTOFF }
+        return linkedMapOf(
+            PeopleGenderDetector.WOMAN to (real.maxOfOrNull { it.woman } ?: 0f),
+            PeopleGenderDetector.MAN to (real.maxOfOrNull { 1f - it.woman } ?: 0f),
+            PeopleGenderDetector.FACES_CHECKED to faces.size.toFloat(),
+            PeopleGenderDetector.REAL_FACES to real.size.toFloat(),
+        )
+    }
 }

@@ -3,7 +3,8 @@ package com.useinoski.gallerycleanup.detection
 import com.useinoski.gallerycleanup.detection.image.PixelRect
 import com.useinoski.gallerycleanup.detection.people.FaceBox
 import com.useinoski.gallerycleanup.detection.people.PeopleGenderDetector
-import com.useinoski.gallerycleanup.detection.people.PeopleGenderHead
+import com.useinoski.gallerycleanup.detection.people.FaceScores
+import com.useinoski.gallerycleanup.detection.people.PeopleHeads
 import com.useinoski.gallerycleanup.detection.people.PeopleGenderMath
 import com.useinoski.gallerycleanup.detection.people.PeopleGenderVersions
 import java.io.File
@@ -12,27 +13,31 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PeopleGenderTest {
-    private val headFile = File("src/main/assets/${PeopleGenderVersions.HEAD_ASSET}")
+    private val headFile = File("src/main/assets/${PeopleGenderVersions.HEADS_ASSET}")
 
     @Test
     fun bundledHeadMatchesTheTrainedFile() {
-        assertEquals(PeopleGenderHead.BYTE_SIZE.toLong(), headFile.length())
+        assertEquals(PeopleHeads.BYTE_SIZE.toLong(), headFile.length())
         val hex = MessageDigest.getInstance("SHA-256").digest(headFile.readBytes())
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
-        assertEquals(PeopleGenderVersions.HEAD_SHA256, hex)
+        assertEquals(PeopleGenderVersions.HEADS_SHA256, hex)
     }
 
     @Test
     fun headMatchesTheTrainingScript() {
         // Reference values computed in numpy from the same asset.
-        val head = PeopleGenderHead.parse(headFile.readBytes())
-        assertEquals(0.2085987f, head.womanScore(FloatArray(PeopleGenderVersions.FEATURES)), 1e-5f)
-        assertEquals(0.2611288f, head.womanScore(FloatArray(PeopleGenderVersions.FEATURES) { 0.1f }), 1e-4f)
+        val heads = PeopleHeads.parse(headFile.readBytes())
+        val zeros = heads.scores(FloatArray(PeopleGenderVersions.FEATURES))
+        assertEquals(0.5925683f, zeros.face, 1e-5f)
+        assertEquals(0.2085987f, zeros.woman, 1e-5f)
+        val tenths = heads.scores(FloatArray(PeopleGenderVersions.FEATURES) { 0.1f })
+        assertEquals(0.1412186f, tenths.face, 1e-5f)
+        assertEquals(0.2611288f, tenths.woman, 1e-5f)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun aTruncatedHeadIsRejected() {
-        PeopleGenderHead.parse(ByteArray(PeopleGenderHead.BYTE_SIZE - 4))
+        PeopleHeads.parse(ByteArray(PeopleHeads.BYTE_SIZE - 4))
     }
 
     @Test
@@ -78,11 +83,23 @@ class PeopleGenderTest {
     }
 
     @Test
-    fun aPhotoTakesItsMostWomanLikeAndMostManLikeFace() {
-        val couple = PeopleGenderMath.photoScores(listOf(0.9f, 0.2f))
+    fun aPhotoTakesItsMostWomanLikeAndMostManLikeRealFace() {
+        val couple = PeopleGenderMath.photoScores(listOf(FaceScores(0.99f, 0.9f), FaceScores(0.97f, 0.2f)))
         assertEquals(0.9f, couple.getValue(PeopleGenderDetector.WOMAN), 1e-6f)
         assertEquals(0.8f, couple.getValue(PeopleGenderDetector.MAN), 1e-6f)
         assertEquals(2f, couple.getValue(PeopleGenderDetector.FACES_CHECKED))
+        assertEquals(2f, couple.getValue(PeopleGenderDetector.REAL_FACES))
+
+        // A flower ML Kit took for a face does not count, however woman-like it scores.
+        val withFlower = PeopleGenderMath.photoScores(listOf(FaceScores(0.98f, 0.1f), FaceScores(0.02f, 0.95f)))
+        assertEquals(0.1f, withFlower.getValue(PeopleGenderDetector.WOMAN), 1e-6f)
+        assertEquals(0.9f, withFlower.getValue(PeopleGenderDetector.MAN), 1e-6f)
+        assertEquals(2f, withFlower.getValue(PeopleGenderDetector.FACES_CHECKED))
+        assertEquals(1f, withFlower.getValue(PeopleGenderDetector.REAL_FACES))
+
+        val onlyFlowers = PeopleGenderMath.photoScores(listOf(FaceScores(0.1f, 0.9f)))
+        assertEquals(0f, onlyFlowers.getValue(PeopleGenderDetector.WOMAN))
+        assertEquals(0f, onlyFlowers.getValue(PeopleGenderDetector.REAL_FACES))
 
         val nobody = PeopleGenderMath.photoScores(emptyList())
         assertEquals(0f, nobody.getValue(PeopleGenderDetector.WOMAN))
