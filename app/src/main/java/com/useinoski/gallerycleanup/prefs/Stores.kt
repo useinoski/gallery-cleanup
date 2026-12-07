@@ -51,3 +51,35 @@ interface AskedPermissionStore {
     fun wasAsked(permission: String): Boolean
     fun markAsked(permissions: Collection<String>)
 }
+
+/**
+ * Where a "Rescan everything" request stands. See
+ * [com.useinoski.gallerycleanup.scan.FullRescan].
+ */
+enum class FullRescanState {
+    /** No full rescan asked for. Scans only look at new and changed files. */
+    None,
+
+    /** Asked for in Settings. The next pass starts the walk from the beginning. */
+    Requested,
+
+    /**
+     * A pass has started the walk from the beginning. A pass that resumes
+     * after a stop keeps its checkpoint and does not start over again.
+     */
+    Walking,
+}
+
+interface FullRescanStore {
+    fun fullRescanState(): FullRescanState
+    fun setFullRescanState(state: FullRescanState)
+}
+
+/** In memory, for tests and previews. */
+class MemoryFullRescanStore(private var state: FullRescanState = FullRescanState.None) : FullRescanStore {
+    override fun fullRescanState(): FullRescanState = state
+
+    override fun setFullRescanState(state: FullRescanState) {
+        this.state = state
+    }
+}

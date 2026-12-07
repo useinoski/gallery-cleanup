@@ -62,6 +62,7 @@ internal object ScanRuntime {
             )
             val nudity = NudityRescore(preferences)
             val anime = AnimeRescan(preferences)
+            val full = FullRescan(preferences)
             val observer = DetectionBatchObserver(
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
@@ -91,8 +92,11 @@ internal object ScanRuntime {
             val rescan = PendingRescan(
                 records = records,
                 runs = results,
-                currentModelVersions = anime.rescanVersions(
-                    nudity.rescanVersions(classifier.currentModelVersions()),
+                currentModelVersions = full.rescanVersions(
+                    pipeline = classifier.currentModelVersions(),
+                    reduced = anime.rescanVersions(
+                        nudity.rescanVersions(classifier.currentModelVersions()),
+                    ),
                 ),
                 resolvePresent = results::presentItems,
                 observer = observer,
@@ -104,8 +108,10 @@ internal object ScanRuntime {
                     rescan.afterPass()
                     nudity.afterRescan(results)
                     anime.afterRescan(results)
+                    full.afterPass(results)
                 },
                 runs = results,
+                beforeScan = { full.beforePass(results) },
             )
         } catch (failure: Exception) {
             classifier.close()

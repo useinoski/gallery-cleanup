@@ -184,6 +184,23 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun rescanEverythingDelegatesAndIsIgnoredWhileAScanRuns() {
+        val scans = FakeScans()
+        val viewModel = HomeViewModel(FakeMediaRepository(), MemoryOnboarding(true), MemoryAudio(false), scans)
+        viewModel.startFullRescan()
+        assertEquals(1, scans.fullRescans)
+
+        scans.setWorkActive(true)
+        viewModel.startFullRescan()
+        assertEquals(1, scans.fullRescans)
+
+        scans.setWorkActive(false)
+        scans.publish(ScanProgress(phase = ScanPhase.Running, byType = emptyList(), detail = null))
+        viewModel.startFullRescan()
+        assertEquals(1, scans.fullRescans)
+    }
+
+    @Test
     fun queuedWorkStaysActiveWhenTheStoredPhaseSaysCancelled() {
         val scans = FakeScans()
         val viewModel = HomeViewModel(FakeMediaRepository(), MemoryOnboarding(true), MemoryAudio(false), scans)
@@ -327,6 +344,11 @@ private class FakeScans : ScanControls {
     var starts: Int = 0
     var cancels: Int = 0
     val settled = mutableListOf<Boolean>()
+    var fullRescans: Int = 0
+
+    override suspend fun startFullRescan() {
+        fullRescans += 1
+    }
 
     override fun start() {
         starts += 1

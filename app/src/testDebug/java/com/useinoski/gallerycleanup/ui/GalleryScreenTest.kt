@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -688,5 +689,51 @@ class GalleryScreenTest {
         compose.onNodeWithText("Your lists still use the previous setting", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun rescanEverythingAsksFirst() {
+        var asked = 0
+        compose.setContent {
+            GalleryTheme {
+                ReviewSettingsScreen(
+                    hiddenCategories = emptySet(),
+                    nudityStrictness = NudityStrictness.Balanced,
+                    rescorePending = false,
+                    onCategoryShown = { _, _ -> },
+                    onNudityStrictness = {},
+                    onBack = {},
+                    onRescanEverything = { asked += 1 },
+                )
+            }
+        }
+        compose.onNodeWithText("Rescan everything").performScrollTo().performClick()
+        compose.onNodeWithText("Rescan everything?").assertIsDisplayed()
+        compose.onNodeWithText("including items you kept", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, asked)
+
+        compose.onNodeWithText("Rescan everything").performScrollTo().performClick()
+        compose.onNodeWithText("Rescan").performClick()
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun rescanEverythingIsOffWhileAScanRuns() {
+        compose.setContent {
+            GalleryTheme {
+                ReviewSettingsScreen(
+                    hiddenCategories = emptySet(),
+                    nudityStrictness = NudityStrictness.Balanced,
+                    rescorePending = false,
+                    onCategoryShown = { _, _ -> },
+                    onNudityStrictness = {},
+                    onBack = {},
+                    scanRunning = true,
+                )
+            }
+        }
+        compose.onNodeWithText("Rescan everything").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("A scan is running", substring = true).assertIsDisplayed()
     }
 }

@@ -217,6 +217,30 @@ class RoomScanResultStoreTest {
     }
 
     @Test
+    fun clearResultsEmptiesEveryListKeptAndTrashedIncluded() = runBlocking {
+        val pending = sample(id = 1, category = ScanCategory.Sensitive)
+        val kept = sample(id = 2, category = ScanCategory.Audio, type = MediaType.Audio)
+        val trashed = sample(id = 3, category = ScanCategory.Video, type = MediaType.Video)
+        store.upsert(listOf(pending, kept, trashed))
+        store.replaceCategories(pending.key, setOf(MediaCategory.Sensitive))
+        store.markKept(listOf(kept.key))
+        store.markTrashed(listOf(trashed.key))
+
+        store.clearResults()
+
+        assertNull(dao.find(1, MediaType.Image))
+        assertNull(dao.find(2, MediaType.Audio))
+        assertNull(dao.find(3, MediaType.Video))
+        assertTrue(store.keptKeys().isEmpty())
+        assertTrue(store.observePending(MediaCategory.Sensitive).first().isEmpty())
+        assertTrue(store.observePendingMediaCategoryCounts().first().values.all { count -> count == 0 })
+
+        // A later scan writes fresh pending rows.
+        store.upsert(listOf(kept))
+        assertEquals(ReviewStatus.Pending, dao.find(2, MediaType.Audio)!!.reviewStatus)
+    }
+
+    @Test
     fun pendingCountsIgnoreKeptAndTrashedAndIncludeZeros() = runBlocking {
         store.upsert(
             listOf(

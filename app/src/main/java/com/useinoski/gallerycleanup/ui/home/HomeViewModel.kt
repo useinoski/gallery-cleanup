@@ -14,6 +14,7 @@ import com.useinoski.gallerycleanup.prefs.MemoryVideoScanStore
 import com.useinoski.gallerycleanup.prefs.OnboardingStore
 import com.useinoski.gallerycleanup.prefs.VideoScanStore
 import com.useinoski.gallerycleanup.scan.ScanControls
+import com.useinoski.gallerycleanup.scan.scanAppearsRunning
 import com.useinoski.gallerycleanup.settings.MemoryReviewSettings
 import com.useinoski.gallerycleanup.settings.NudityStrictness
 import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
@@ -128,6 +129,17 @@ class HomeViewModel(
 
     fun startScan() {
         scans.start()
+    }
+
+    /**
+     * Settings > Rescan everything. Ignored while a scan is running: the
+     * running pass already read its settings, and a reset under it would be
+     * overwritten when it saves. Settings disables the button then.
+     */
+    fun startFullRescan() {
+        val current = _state.value
+        if (scanAppearsRunning(current.scan.phase, current.scanWorkActive)) return
+        viewModelScope.launch { scans.startFullRescan() }
     }
 
     fun cancelScan() {

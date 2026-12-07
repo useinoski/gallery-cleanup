@@ -57,6 +57,7 @@ internal class LibraryScan(
             val pass = factory.open()
             try {
                 try {
+                    pass.beforeScan()
                     pass.scanner.scan()
                     pass.afterPass()
                 } catch (cancelled: CancellationException) {
@@ -77,6 +78,8 @@ internal class LibraryScan(
         val detectors: AutoCloseable = AutoCloseable { },
         val afterPass: suspend () -> Unit = {},
         val runs: ScanStore? = null,
+        /** Runs before the walk, inside the same cancel handling. See [FullRescan.beforePass]. */
+        val beforeScan: suspend () -> Unit = {},
     )
 }
 

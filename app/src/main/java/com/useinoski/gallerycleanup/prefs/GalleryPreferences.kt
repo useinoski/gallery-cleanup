@@ -21,7 +21,7 @@ internal const val GALLERY_PREFS = "gallery_cleanup"
 class GalleryPreferences(
     private val prefs: SharedPreferences,
 ) : OnboardingStore, AudioScanStore, VideoScanStore, AskedPermissionStore, ReviewSettingsStore,
-    AnimeScanStore {
+    AnimeScanStore, FullRescanStore {
 
     override fun isComplete(): Boolean = prefs.getBoolean(KEY_ONBOARDING, false)
 
@@ -128,6 +128,20 @@ class GalleryPreferences(
         prefs.edit().putString(KEY_ANIME_SCORED, model).commit()
     }
 
+    /** Stored as the constant name. A name this build does not know is [FullRescanState.None]. */
+    override fun fullRescanState(): FullRescanState {
+        val stored = prefs.getString(KEY_FULL_RESCAN, null) ?: return FullRescanState.None
+        return FullRescanState.entries.firstOrNull { state -> state.name == stored } ?: FullRescanState.None
+    }
+
+    override fun setFullRescanState(state: FullRescanState) {
+        if (state == FullRescanState.None) {
+            prefs.edit().remove(KEY_FULL_RESCAN).commit()
+        } else {
+            prefs.edit().putString(KEY_FULL_RESCAN, state.name).commit()
+        }
+    }
+
     private companion object {
         const val KEY_ONBOARDING = "onboarding_complete"
         const val KEY_AUDIO = "audio_scanning_enabled"
@@ -139,5 +153,6 @@ class GalleryPreferences(
         const val KEY_NUDITY_SCORED = "nudity_strictness_scored"
         const val KEY_PHOTO_RULES_SCORED = "photo_rules_scored"
         const val KEY_ANIME_SCORED = "anime_model_scored"
+        const val KEY_FULL_RESCAN = "full_rescan_state"
     }
 }

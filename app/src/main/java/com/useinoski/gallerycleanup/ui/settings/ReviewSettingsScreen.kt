@@ -13,10 +13,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -24,6 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -60,7 +66,19 @@ fun ReviewSettingsScreen(
     onNudityStrictness: (NudityStrictness) -> Unit,
     onBack: () -> Unit,
     onOpenNotices: () -> Unit = {},
+    scanRunning: Boolean = false,
+    onRescanEverything: () -> Unit = {},
 ) {
+    var confirmRescan by rememberSaveable { mutableStateOf(false) }
+    if (confirmRescan) {
+        RescanEverythingDialog(
+            onConfirm = {
+                confirmRescan = false
+                onRescanEverything()
+            },
+            onDismiss = { confirmRescan = false },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -172,6 +190,22 @@ fun ReviewSettingsScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
+            SectionTitle(R.string.settings_rescan_title)
+            Text(
+                text = stringResource(
+                    if (scanRunning) R.string.settings_rescan_busy else R.string.settings_rescan_help,
+                ),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { confirmRescan = true },
+                enabled = !scanRunning,
+            ) {
+                Text(stringResource(R.string.settings_rescan_button))
+            }
+            Spacer(Modifier.height(24.dp))
             Text(
                 text = stringResource(R.string.settings_footer),
                 style = MaterialTheme.typography.bodyLarge,
@@ -183,6 +217,37 @@ fun ReviewSettingsScreen(
             }
         }
     }
+}
+
+/**
+ * Confirms "Rescan everything". Every list is emptied, kept and trashed
+ * choices included, and the scan starts over.
+ */
+@Composable
+private fun RescanEverythingDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_rescan_dialog_title)) },
+        text = {
+            Text(
+                text = stringResource(R.string.settings_rescan_dialog_body),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.settings_rescan_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_rescan_cancel))
+            }
+        },
+    )
 }
 
 /** One radio row: the whole row is the click target, so TalkBack reads it as one item. */

@@ -55,6 +55,9 @@ interface ScanResultDao {
     )
     suspend fun deleteByTypeAndIds(type: MediaType, ids: List<Long>)
 
+    @Query("DELETE FROM scan_results")
+    suspend fun deleteAll()
+
     @Query(
         """
         UPDATE scan_results
