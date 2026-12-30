@@ -202,7 +202,8 @@ class DetectionBatchCategoriesTest {
         val row = analysis.upserted.single()
         assertEquals(key, row.key)
         assertEquals(ScanCategory.People, row.category)
-        assertEquals(previous, analysis.categoriesByKey[key])
+        assertEquals(FlagPolicy.INCOMPLETE, row.modelVersion)
+        assertEquals(previous + MediaCategory.People, analysis.categoriesByKey[key])
         assertTrue(analysis.categoryReplacements.isEmpty())
     }
 
@@ -439,6 +440,27 @@ class DetectionBatchCategoriesTest {
             MediaKey(item.type, item.id) to setOf(MediaCategory.People),
             analysis.categoryReplacements.single(),
         )
+    }
+
+    @Test
+    fun aNewNudePhotoIsListedAndRetriedWhenAnotherDetectorFails() = runTest {
+        val item = recentItem(1)
+        val key = MediaKey(item.type, item.id)
+        observer { signals(nsfw = 0.95f).copy(labels = null) }.onBatch(listOf(item))
+        assertEquals(ScanCategory.Sensitive, analysis.upserted.single().category)
+        val versions = analysis.upserted.map { it.modelVersion }.toSet() - FlagPolicy.INCOMPLETE + FlagPolicy.NONE
+        val listed = MediaCategory.Sensitive in analysis.categoriesByKey[key].orEmpty()
+        val retried = key in analysis.keysNeedingRescan(versions)
+        assertTrue("listed=$listed retried=$retried", listed && retried)
+    }
+
+    @Test
+    fun aPhotoWhoseNudityCheckFailedIsRetried() = runTest {
+        val item = recentItem(1)
+        observer { signals().copy(nsfw = null) }.onBatch(listOf(item))
+        val row = analysis.upserted.singleOrNull()
+        val retried = MediaKey(item.type, item.id) in analysis.keysNeedingRescan(setOf(FlagPolicy.NONE))
+        assertTrue("stored as ${row?.category}/${row?.modelVersion}, retried=$retried", retried)
     }
 
     private suspend fun assertUnflagged(item: MediaItem, signals: ImageSignals) {

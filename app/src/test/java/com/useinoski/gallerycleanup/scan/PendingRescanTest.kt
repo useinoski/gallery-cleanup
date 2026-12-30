@@ -39,7 +39,7 @@ class PendingRescanTest {
         val imageCalls = mutableListOf<Long>()
         val observer = DetectionBatchObserver(analysis, parallelism = 1) { item ->
             imageCalls += item.id
-            if (item.id == 2L) peopleSignals() else ImageSignals()
+            if (item.id == 2L) peopleSignals() else cleanSignals()
         }
         val rescan = PendingRescan(
             records = analysis,
@@ -66,7 +66,10 @@ class PendingRescanTest {
         val oldVideo = testItem(7, MediaType.Video)
         val currentAudio = testItem(8, MediaType.Audio)
         val missing = testItem(9)
-        scanStore.upsertBatch(listOf(outdated, clean, failed, removed, currentVideo, oldVideo, currentAudio))
+        val stored = listOf(outdated, clean, failed, removed, currentVideo, oldVideo, currentAudio)
+        scanStore.upsertBatch(stored)
+        // The library still has them, except the removed one.
+        (stored - removed).forEach { item -> library.items += scannedRow(item.id, generation = 4, type = item.type) }
         scanStore.markRemoved(listOf(MediaKey(MediaType.Image, removed.id)))
         analysis.removed += MediaKey(MediaType.Image, removed.id)
         analysis.plant(outdated, "mlkit-face-count|face-v1", category = ScanCategory.People)
@@ -186,7 +189,7 @@ class PendingRescanTest {
         )
         val scan = LibraryScan {
             LibraryScan.Pass(
-                scanner = testScanner(ScanMemoryLibrary(emptyList()), scanStore, generation = 4),
+                scanner = testScanner(ScanMemoryLibrary(listOf(scannedRow(id = 4, generation = 4))), scanStore, generation = 4),
                 afterPass = { rescan.afterPass() },
             )
         }

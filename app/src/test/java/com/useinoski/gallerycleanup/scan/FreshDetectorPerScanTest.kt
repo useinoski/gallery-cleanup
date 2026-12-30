@@ -28,7 +28,7 @@ class FreshDetectorPerScanTest {
             opened += detector
             val observer = DetectionBatchObserver(analysis, parallelism = 1) {
                 detector.classify()
-                ImageSignals()
+                cleanSignals()
             }
             LibraryScan.Pass(
                 scanner = testScanner(

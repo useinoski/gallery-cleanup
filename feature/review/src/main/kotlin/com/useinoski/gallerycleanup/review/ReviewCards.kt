@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.useinoski.gallerycleanup.model.MediaType
+import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -64,7 +68,8 @@ internal const val CARD_TAG = "review-card"
 
 /**
  * One photo, large. Drag it right to keep, left to put it on the pile to
- * clear. A short drag springs back. A sensitive photo stays blurred until
+ * clear. A short drag springs back, and so does a decision that was not
+ * saved or a swipe while [enabled] is false. A sensitive photo stays blurred until
  * it is tapped, the same rule as a grid cell, and is blurred again on the
  * next card.
  */
@@ -76,6 +81,7 @@ internal fun OneAtATime(
     pileSize: Int,
     loader: ThumbnailLoader,
     sdkInt: Int,
+    enabled: Boolean,
     onSwipeKeep: () -> Unit,
     onSwipeClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -113,6 +119,7 @@ internal fun OneAtATime(
             item = current,
             loader = loader,
             sdkInt = sdkInt,
+            enabled = enabled,
             onSwipeKeep = onSwipeKeep,
             onSwipeClear = onSwipeClear,
             modifier = Modifier.fillMaxWidth().weight(1f),
@@ -132,6 +139,7 @@ private fun SwipeCard(
     item: ReviewItem,
     loader: ThumbnailLoader,
     sdkInt: Int,
+    enabled: Boolean,
     onSwipeKeep: () -> Unit,
     onSwipeClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -146,6 +154,10 @@ private fun SwipeCard(
         loadFinished = true
     }
     val scope = rememberCoroutineScope()
+    // pointerInput keeps the lambda from its first composition, so the
+    // current value has to be read through a state.
+    val swipeEnabled by rememberUpdatedState(enabled)
+    var springBack by remember(item.stableKey) { mutableStateOf<Job?>(null) }
     val threshold = with(LocalDensity.current) { SWIPE_THRESHOLD.dp.toPx() }
     val privacy = thumbnailPrivacy(
         sensitive = item.sensitive,
@@ -182,12 +194,19 @@ private fun SwipeCard(
             )
             .pointerInput(item.stableKey) {
                 detectHorizontalDragGestures(
+                    onDragStart = { springBack?.cancel() },
                     onDragEnd = {
                         val end = offset.value
-                        when {
-                            end > threshold -> onSwipeKeep()
-                            end < -threshold -> onSwipeClear()
-                            else -> scope.launch { offset.animateTo(0f) }
+                        val decided = swipeEnabled && abs(end) > threshold
+                        if (decided) {
+                            if (end > 0) onSwipeKeep() else onSwipeClear()
+                        }
+                        // A decided card is normally replaced by the next one
+                        // before the wait is over. If it is still here, the
+                        // decision was not saved, so the card comes back.
+                        springBack = scope.launch {
+                            if (decided) delay(SPRING_BACK_DELAY_MILLIS)
+                            offset.animateTo(0f)
                         }
                     },
                     onDragCancel = { scope.launch { offset.animateTo(0f) } },
@@ -308,4 +327,5 @@ internal fun CardActions(
 
 private const val CARD_SIZE_PX = 1080
 private const val SWIPE_THRESHOLD = 120
+private const val SPRING_BACK_DELAY_MILLIS = 400L
 private const val CARD_TILT = 40f

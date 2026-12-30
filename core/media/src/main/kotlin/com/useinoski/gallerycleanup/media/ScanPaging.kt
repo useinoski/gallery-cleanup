@@ -17,6 +17,9 @@ data class ScanCursor(
  * A keyset page. [generationModifiedAfter] is exclusive and null means no
  * lower bound. [generationModifiedAtMost] is inclusive. [Long.MAX_VALUE]
  * means no upper bound (see [NO_GENERATION_CAP]).
+ *
+ * [onlyIds] limits the page to these `_ID`s. Null means every id. The caller
+ * keeps the list short ([SCAN_BATCH_SIZE]).
  */
 data class ScanPageRequest(
     val type: MediaType,
@@ -24,6 +27,7 @@ data class ScanPageRequest(
     val after: ScanCursor? = null,
     val generationModifiedAfter: Long? = null,
     val generationModifiedAtMost: Long = NO_GENERATION_CAP,
+    val onlyIds: List<Long>? = null,
 )
 
 /** Same generation filter as [ScanPageRequest], without a keyset cursor. */

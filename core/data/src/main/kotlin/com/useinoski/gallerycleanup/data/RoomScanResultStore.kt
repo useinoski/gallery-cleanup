@@ -281,6 +281,20 @@ class RoomScanResultStore internal constructor(
     }
 
     /**
+     * Adds [categories] to the set stored for [key]. Rows already there stay.
+     * For an item only some detectors scored: what they found is listed, and
+     * what an earlier complete scan found is not lost.
+     */
+    suspend fun addCategories(key: MediaKey, categories: Set<MediaCategory>) {
+        if (categories.isEmpty()) return
+        itemCategories.insertMissing(
+            categories.map { category ->
+                ItemCategoryEntity(mediaStoreId = key.id, mediaType = key.type, category = category.id)
+            },
+        )
+    }
+
+    /**
      * Pending counts for every category, including zeros. Kept, trashed,
      * failed, and removed rows are not counted. A removed row is counted
      * again after [upsertBatch] marks that media item present. Emits again

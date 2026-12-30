@@ -43,7 +43,7 @@ class FullRescanTest {
         val imageCalls = mutableListOf<Long>()
         val observer = DetectionBatchObserver(analysis, parallelism = 1) { item ->
             imageCalls += item.id
-            ImageSignals()
+            cleanSignals()
         }
         val requests = MemoryFullRescanStore()
         val scan = LibraryScan {

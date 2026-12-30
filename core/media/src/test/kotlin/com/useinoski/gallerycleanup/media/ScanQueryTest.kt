@@ -8,6 +8,14 @@ import org.junit.Test
 
 class ScanQueryTest {
     @Test
+    fun aPageLimitedToIdsKeepsTheUpperGenerationBound() {
+        val query = scanPageQuery(
+            ScanPageRequest(MediaType.Image, limit = 2, generationModifiedAtMost = 7, onlyIds = listOf(4, 9)),
+        )
+        assertEquals("is_pending = 0 AND generation_modified <= 7 AND _id IN (4,9)", query.selection)
+    }
+
+    @Test
     fun fullPassHasNoGenerationClauseAndSortsByDateModified() {
         val query = scanPageQuery(
             ScanPageRequest(type = MediaType.Image, limit = 40),

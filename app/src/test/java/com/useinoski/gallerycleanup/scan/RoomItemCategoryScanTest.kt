@@ -115,8 +115,9 @@ class RoomItemCategoryScanTest {
     private suspend fun listsHolding(): Set<MediaCategory> =
         MediaCategory.entries.filter { category -> item.id in ids(category) }.toSet()
 
+    /** Only this test's item: other test classes in the process share the same database. */
     private suspend fun ids(category: MediaCategory): List<Long> =
-        store.observePending(category).first().map { it.mediaStoreId }
+        store.observePending(category).first().map { it.mediaStoreId }.filter { id -> id == item.id }
 
     private fun observer(classify: suspend (MediaItem) -> ImageSignals) = DetectionBatchObserver(
         results = RoomAnalysisRecords(store),
