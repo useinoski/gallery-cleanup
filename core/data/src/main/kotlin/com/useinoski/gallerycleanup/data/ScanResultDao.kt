@@ -58,6 +58,9 @@ interface ScanResultDao {
     @Query("DELETE FROM scan_results")
     suspend fun deleteAll()
 
+    @Query("SELECT EXISTS(SELECT 1 FROM scan_results)")
+    suspend fun hasRows(): Boolean
+
     @Query(
         """
         UPDATE scan_results

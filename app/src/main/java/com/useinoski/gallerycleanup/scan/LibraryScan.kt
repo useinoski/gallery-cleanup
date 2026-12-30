@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
  * throws `IllegalStateException("detector is closed")` if it is used again.
  */
 internal fun interface ScanPassFactory {
-    fun open(): LibraryScan.Pass
+    suspend fun open(): LibraryScan.Pass
 }
 
 /**
@@ -50,7 +50,7 @@ internal fun interface ScanPassFactory {
 internal class LibraryScan(
     private val factory: ScanPassFactory,
 ) {
-    constructor(open: () -> Pass) : this(ScanPassFactory { open() })
+    constructor(open: suspend () -> Pass) : this(ScanPassFactory { open() })
 
     suspend fun run(userCancel: () -> Boolean = { true }) {
         ScanPassGate.exclusive {

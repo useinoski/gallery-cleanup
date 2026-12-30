@@ -115,8 +115,9 @@ class GalleryPreferences(
 
     /**
      * Missing means the rows were scored before photo rules were versioned,
-     * which is version 1. A fresh install has no rows, so the one rescan
-     * that answer causes finds nothing to do.
+     * which is version 1. A fresh install has no rows, and its first scan
+     * records the current version before it starts, so nothing is scored
+     * twice. See `NudityRescore.recordCurrentLevels`.
      */
     override fun scoredPhotoRulesVersion(): Int = prefs.getInt(KEY_PHOTO_RULES_SCORED, 1)
 
