@@ -105,7 +105,14 @@ fun HomeScreen(
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         WaterHeader(
             left = left,
-            showCount = running || scan.phase != ScanPhase.Idle || left > 0,
+            // With every list turned off, a zero would read as "all clear"
+            // although items may be waiting in the lists that are hidden.
+            showCount = visibleTiles.isNotEmpty() && (running || scan.phase != ScanPhase.Idle || left > 0),
+            message = when {
+                running -> R.string.scan_running
+                scan.phase == ScanPhase.AccessRevoked && accessIsBack(scan, access, canScan) -> R.string.scan_access_back
+                else -> scanMessage(scan.phase)
+            },
             scan = scan,
             running = running,
             loading = loading,
@@ -211,6 +218,7 @@ fun HomeScreen(
 private fun WaterHeader(
     left: Int,
     showCount: Boolean,
+    message: Int,
     scan: ScanProgress,
     running: Boolean,
     loading: Boolean,
@@ -307,7 +315,7 @@ private fun WaterHeader(
             Column(modifier = Modifier.padding(end = 12.dp)) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = stringResource(scanMessage(if (running) ScanPhase.Running else scan.phase)),
+                    text = stringResource(message),
                     style = MaterialTheme.typography.bodyMedium,
                     color = onWater.copy(alpha = 0.9f),
                 )
@@ -530,7 +538,7 @@ private fun VideoScanSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = stringResource(R.string.scan_videos_title),
                 style = MaterialTheme.typography.bodyLarge,
@@ -564,6 +572,19 @@ internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.OldItems,
     -> error("No Home tile for ${category.name}")
 }
+
+/**
+ * True when everything the stopped scan was reading can be read again. A scan
+ * that found no access at all has no types; then any access is enough.
+ */
+private fun accessIsBack(scan: ScanProgress, access: LibraryAccess, canScan: Boolean): Boolean =
+    canScan && scan.byType.all { progress ->
+        when (progress.type) {
+            MediaType.Image -> access.images.canRead
+            MediaType.Video -> access.videos.canRead
+            MediaType.Audio -> access.audio.canRead
+        }
+    }
 
 private fun scanMessage(phase: ScanPhase): Int = when (phase) {
     ScanPhase.Idle -> R.string.scan_idle
@@ -720,11 +741,12 @@ private fun AudioCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            val music = counts.music
-            val other = counts.otherAudio
-            if (audioScanningEnabled && access.audio.canRead && music != null && other != null) {
+            // Only the total. Before the scan has listened to a file, music or
+            // not is a guess from its tags, and the lists would contradict it.
+            val total = counts.audio
+            if (audioScanningEnabled && access.audio.canRead && total != null) {
                 Text(
-                    text = stringResource(R.string.audio_split, music, other),
+                    text = pluralStringResource(R.plurals.audio_files, total, total),
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(

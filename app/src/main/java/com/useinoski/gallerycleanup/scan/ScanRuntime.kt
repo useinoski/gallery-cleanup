@@ -63,13 +63,16 @@ internal object ScanRuntime {
             val nudity = NudityRescore(preferences)
             val anime = AnimeRescan(preferences)
             val full = FullRescan(preferences)
+            val scanVideos = preferences.isVideoScanEnabled()
+            val music = VideoMusicRescan(preferences, scanVideos, walkCoversLibrary = full.active)
             val observer = DetectionBatchObserver(
                 results = records,
                 categoryRule = standardCategoryRules(Clock.systemDefaultZone()),
                 systemTrash = MediaStoreSystemTrash(appContext.contentResolver),
                 audioFacts = MediaStoreAudioFacts(appContext.contentResolver),
                 nudity = nudity.thresholds,
-                scanVideos = preferences.isVideoScanEnabled(),
+                scanVideos = scanVideos,
+                classifyAudio = classifier::listen,
                 classifyImage = classifier::classify,
             )
             val access = ReadableLibrary(
@@ -90,7 +93,7 @@ internal object ScanRuntime {
                 observer = observer,
             )
             val rescan = PendingRescan(
-                records = records,
+                records = music.records(records),
                 runs = results,
                 currentModelVersions = full.rescanVersions(
                     pipeline = classifier.currentModelVersions(),
@@ -108,6 +111,7 @@ internal object ScanRuntime {
                     rescan.afterPass()
                     nudity.afterRescan(results)
                     anime.afterRescan(results)
+                    music.afterRescan(results)
                     full.afterPass(results)
                 },
                 runs = results,

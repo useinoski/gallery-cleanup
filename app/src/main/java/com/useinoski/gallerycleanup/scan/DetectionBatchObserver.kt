@@ -4,6 +4,7 @@ import android.util.Log
 import com.useinoski.gallerycleanup.data.AnalysisFailure
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
+import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.media.AudioFacts
 import com.useinoski.gallerycleanup.media.AudioFactsSource
 import com.useinoski.gallerycleanup.media.ScanBatchObserver
@@ -50,12 +51,16 @@ private object NoCategoryRule : CategoryRule {
  * rows are restored as before; the scanner's reconcile pass at the end still
  * marks a trashed file removed, because a normal query no longer returns it.
  *
- * Audio is not decoded and goes to [ScanCategory.Audio], the manual-review
- * bucket on the review row. Photos and videos go through [classifyImage]:
+ * Audio always goes to [ScanCategory.Audio], the manual-review bucket on
+ * the review row. Photos and videos go through [classifyImage]:
  * for a video it scores a few frames and merges them. A video is listed only
  * when a frame matches ([FlagPolicy.decideVideo]), not just because it is a
  * video. A photo or video that scores as clean is [ScanCategory.Unflagged]
  * with [FlagPolicy.NONE], written by [AnalysisRecords.upsert].
+ *
+ * Audio files go through [classifyAudio], the music model. When it heard
+ * the file, it decides Music or OtherAudio ([FlagPolicy.audioCategories]);
+ * when it returns null (failed, or not wired) the metadata split below stays.
  *
  * Audio is split into Music and OtherAudio by [categoryRule], which needs
  * IS_MUSIC and IS_RECORDING. [MediaItem] does not carry them, so the page
@@ -101,6 +106,7 @@ internal class DetectionBatchObserver(
     private val audioFacts: AudioFactsSource = AudioFactsSource.NONE,
     private val nudity: NudityThresholds = FlagPolicy.BALANCED,
     private val scanVideos: Boolean = true,
+    private val classifyAudio: suspend (MediaItem) -> DetectionResult? = { null },
     private val classifyImage: suspend (MediaItem) -> ImageSignals,
 ) : ScanBatchObserver {
     init {
@@ -242,8 +248,12 @@ internal class DetectionBatchObserver(
         }
         val complete = signals == null || allDetectorsAnswered(signals, item.type)
         val result = row(item, if (complete) decision else decision.copy(modelVersion = FlagPolicy.INCOMPLETE))
-        val categories = detectorCategories(signals, item.type) +
-            categoryRule.categorize(item.toRuleMetadata(facts))
+        val ruleCategories = categoryRule.categorize(item.toRuleMetadata(facts))
+        val categories = if (item.type == MediaType.Audio) {
+            FlagPolicy.audioCategories(classifyAudio(item), ruleCategories)
+        } else {
+            detectorCategories(signals, item.type) + ruleCategories
+        }
         return ItemOutcome.Scored(result, categories, complete)
     }
 
@@ -258,7 +268,12 @@ internal class DetectionBatchObserver(
             MediaType.Image -> FlagPolicy.categories(checkNotNull(signals), nudity)
         }
 
-    /** False when a detector that runs on every item of this type failed. Faces are not used for videos. */
+    /**
+     * False when a detector that runs on every item of this type failed.
+     * Faces are not used for videos. The music check does not count: it
+     * fails when the phone has no decoder for the sound track, and such a
+     * video would be scored again on every scan.
+     */
     private fun allDetectorsAnswered(signals: ImageSignals, type: MediaType): Boolean =
         signals.nsfw != null && signals.labels != null && signals.anime != null &&
             signals.alcoholGambling != null && (type == MediaType.Video || signals.faces != null)

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -112,7 +115,7 @@ internal fun rememberAudioDetails(contentUri: String, loader: AudioDetailsLoader
 /**
  * One audio file in the grid, as a full-width row: a file name does not fit a
  * photo cell. Long-press and tap work as on [ReviewThumbnail]. A tap outside
- * selection does nothing.
+ * selection does nothing; the play button works in both modes.
  */
 @Composable
 internal fun AudioRow(
@@ -120,6 +123,8 @@ internal fun AudioRow(
     selected: Boolean,
     selectionMode: Boolean,
     loader: AudioDetailsLoader,
+    playback: AudioPlayback,
+    onTogglePlay: () -> Unit,
     onToggleSelection: () -> Unit,
     onStartSelection: () -> Unit,
     modifier: Modifier = Modifier,
@@ -148,10 +153,11 @@ internal fun AudioRow(
                 onClick = { if (selectionMode) onToggleSelection() },
                 onLongClick = onStartSelection,
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        PlayButton(playing = playback.playing == item.contentUri, onClick = onTogglePlay)
         Column(Modifier.weight(1f)) {
             Text(
                 text = details?.name ?: stringResource(R.string.review_card_audio),
@@ -160,15 +166,38 @@ internal fun AudioRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            AudioSummary(details)
+            AudioSummary(details, failed = playback.failed == item.contentUri)
         }
         if (selected) SelectedCheck(item)
     }
 }
 
-/** The second line under a file name. Nothing when there is nothing to say. */
+/** Play, or Stop while [playing]. */
 @Composable
-internal fun AudioSummary(details: AudioDetails?, modifier: Modifier = Modifier) {
+internal fun PlayButton(playing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledIconButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            painter = painterResource(if (playing) R.drawable.ic_review_stop else R.drawable.ic_review_play),
+            contentDescription = stringResource(if (playing) R.string.review_audio_stop else R.string.review_audio_play),
+        )
+    }
+}
+
+/**
+ * The second line under a file name, or that it could not be played.
+ * Nothing when there is nothing to say.
+ */
+@Composable
+internal fun AudioSummary(details: AudioDetails?, failed: Boolean, modifier: Modifier = Modifier) {
+    if (failed) {
+        Text(
+            text = stringResource(R.string.review_audio_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = modifier,
+        )
+        return
+    }
     val summary = details?.summary(LocalContext.current).orEmpty()
     if (summary.isEmpty()) return
     Text(

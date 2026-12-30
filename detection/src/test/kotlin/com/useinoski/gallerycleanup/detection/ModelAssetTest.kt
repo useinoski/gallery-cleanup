@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.detection
 
 import com.useinoski.gallerycleanup.detection.anime.AnimeVersions
+import com.useinoski.gallerycleanup.detection.music.MusicDetector
 import com.useinoski.gallerycleanup.detection.nsfw.NsfwVersions
 import java.io.File
 import java.security.MessageDigest
@@ -17,6 +18,11 @@ class ModelAssetTest {
     @Test
     fun bundledAnimeModelMatchesTheCheckedConversion() {
         assertModel(AnimeVersions.ASSET_NAME, AnimeVersions.BYTE_SIZE, AnimeVersions.SHA256)
+    }
+
+    @Test
+    fun bundledMusicModelIsTheUnmodifiedMediaPipeFile() {
+        assertModel(MusicDetector.ASSET_NAME, MusicDetector.BYTE_SIZE, MusicDetector.SHA256)
     }
 
     private fun assertModel(assetName: String, byteSize: Long, sha256: String) {

@@ -151,7 +151,7 @@ class GalleryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("30 music · 6 other").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("36 files").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Turn on audio scanning").assertCountEquals(0)
     }
 
@@ -502,6 +502,50 @@ class GalleryScreenTest {
     }
 
     @Test
+    fun accessGivenBackSaysTheScanCanContinue() {
+        var videos: PermissionState by mutableStateOf(PermissionState.Full)
+        compose.setContent {
+            GalleryTheme {
+                HomeScreen(
+                    access = LibraryAccess(
+                        images = PermissionState.Full,
+                        videos = videos,
+                        audio = PermissionState.Denied,
+                    ),
+                    counts = MediaCounts(images = null, videos = null, music = null, otherAudio = null),
+                    audioScanningEnabled = false,
+                    loading = false,
+                    failed = false,
+                    sdkInt = 34,
+                    onSelectMore = {},
+                    onAllowAll = {},
+                    onAllowImages = {},
+                    onAllowVideos = {},
+                    onTurnOnAudio = {},
+                    onOpenSettings = {},
+                    onRetry = {},
+                    scan = ScanProgress(
+                        phase = ScanPhase.AccessRevoked,
+                        byType = listOf(
+                            TypeProgress(MediaType.Image, scanned = 4, total = 10),
+                            TypeProgress(MediaType.Video, scanned = 0, total = 2),
+                        ),
+                        detail = "Media access was removed — grant access to continue scanning.",
+                    ),
+                    onStartScan = {},
+                    onCancelScan = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Access is back. Start the scan to continue from the last saved batch.")
+            .assertIsDisplayed()
+        // The scan was reading videos too, so photos alone are not enough.
+        videos = PermissionState.Denied
+        compose.onNodeWithText("Media access was removed — grant access to continue scanning.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun selectedPhotosDoesNotShowTheRevokedMessage() {
         compose.setContent {
             GalleryTheme {
@@ -608,6 +652,7 @@ class GalleryScreenTest {
             }
         }
         compose.onNodeWithText("Every list is turned off in Settings.").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("All clear. Nothing is waiting.").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Nudity: 0").assertCountEquals(0)
     }
 

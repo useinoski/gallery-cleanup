@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.useinoski.gallerycleanup.data.RoomScanResultStore
@@ -184,12 +185,20 @@ private fun ReviewRouteBody(
     val audioLoader = remember(appContext) {
         ContentResolverAudioDetailsLoader(appContext.contentResolver)
     }
+    val player = remember(appContext) { AudioPlayer(appContext) }
+    // Pause covers the app leaving the screen and the system trash dialog.
+    LifecycleResumeEffect(player) {
+        onPauseOrDispose { player.stop() }
+    }
     ReviewScreen(
         category = reviewCategory,
         state = state,
         onBack = onLeave,
         thumbnails = loader,
         audioDetails = audioLoader,
+        playback = player.playback,
+        onTogglePlay = player::toggle,
+        onStopPlay = player::stop,
         selectedKeys = selectedKeys,
         onStartSelection = viewModel::startSelection,
         onToggleSelection = viewModel::toggleSelection,
