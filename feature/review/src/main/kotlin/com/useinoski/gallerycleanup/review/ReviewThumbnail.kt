@@ -310,24 +310,28 @@ internal fun ReviewThumbnail(
         // Drawn after the bitmap, so a blurred photo stays blurred and the
         // check stays sharp on top of it.
         if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .testTag(item.checkTag),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_review_check),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
+            SelectedCheck(item, Modifier.align(Alignment.TopEnd).padding(6.dp))
         }
+    }
+}
+
+/** The check on a selected cell or audio row. */
+@Composable
+internal fun SelectedCheck(item: ReviewItem, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+            .testTag(item.checkTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_review_check),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 

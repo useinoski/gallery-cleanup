@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.ui.home
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,11 +92,15 @@ fun HomeScreen(
     videoScanningEnabled: Boolean = true,
     onVideoScanningChange: (Boolean) -> Unit = {},
     onStartClearing: (MediaCategory) -> Unit = onOpenReview,
+    now: () -> Long = SystemClock::uptimeMillis,
 ) {
     val visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories }
     val left = flaggedCounts.flaggedIn(visibleTiles)
     val running = scanAppearsRunning(scan.phase, workActive)
     val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
+    // Everything that moves when the scan starts or stops goes through the guard.
+    val guard = remember { TapGuard(now) }
+    SideEffect { guard.onLayout(running) }
     val firstToClear = visibleTiles.firstOrNull { tile -> flaggedCounts[tile] > 0 }
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         WaterHeader(
@@ -125,12 +131,12 @@ fun HomeScreen(
                 }
             }
             if (scan.phase != ScanPhase.Idle || left > 0) {
-                CategoryRows(flaggedCounts, visibleTiles, onOpenReview)
+                CategoryRows(flaggedCounts, visibleTiles) { category -> guard.tap { onOpenReview(category) } }
             }
             if (firstToClear != null && !running) {
                 Spacer(Modifier.height(16.dp))
                 Button(
-                    onClick = { onStartClearing(firstToClear) },
+                    onClick = { guard.tap { onStartClearing(firstToClear) } },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
@@ -156,9 +162,9 @@ fun HomeScreen(
                 completed = scan.phase == ScanPhase.Completed,
                 showVideoSwitch = access.videos.canRead,
                 videoScanningEnabled = videoScanningEnabled,
-                onVideoScanningChange = onVideoScanningChange,
-                onStartScan = onStartScan,
-                onCancelScan = onCancelScan,
+                onVideoScanningChange = { enabled -> guard.tap { onVideoScanningChange(enabled) } },
+                onStartScan = { guard.tap(onStartScan) },
+                onCancelScan = { guard.tap(onCancelScan) },
             )
             SectionTitle(stringResource(R.string.home_library_title))
             CountCards(

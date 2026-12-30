@@ -199,6 +199,54 @@ class GalleryScreenTest {
     }
 
     @Test
+    fun aDoubleTapOnStartDoesNotCancelTheScan() {
+        var time = 10_000L
+        var workActive by mutableStateOf(false)
+        var cancels = 0
+        compose.setContent {
+            GalleryTheme {
+                HomeScreen(
+                    access = LibraryAccess(
+                        images = PermissionState.Full,
+                        videos = PermissionState.Full,
+                        audio = PermissionState.Denied,
+                    ),
+                    counts = MediaCounts(images = 10, videos = 0, music = null, otherAudio = null),
+                    audioScanningEnabled = false,
+                    loading = false,
+                    failed = false,
+                    sdkInt = 34,
+                    onSelectMore = {},
+                    onAllowAll = {},
+                    onAllowImages = {},
+                    onAllowVideos = {},
+                    onTurnOnAudio = {},
+                    onOpenSettings = {},
+                    onRetry = {},
+                    scan = ScanProgress.from(ScanRun.IDLE),
+                    workActive = workActive,
+                    onStartScan = { workActive = true },
+                    onCancelScan = {
+                        cancels++
+                        workActive = false
+                    },
+                    now = { time },
+                )
+            }
+        }
+        compose.onNodeWithText("Start scan").performScrollTo().performClick()
+        repeat(4) {
+            time += 300
+            compose.onNodeWithText("Cancel scan").performScrollTo().performClick()
+        }
+        compose.runOnIdle { assertEquals(0, cancels) }
+        // A tap the user meant, once the burst is over.
+        time += 1_000
+        compose.onNodeWithText("Cancel scan").performClick()
+        compose.runOnIdle { assertEquals(1, cancels) }
+    }
+
+    @Test
     fun activeWorkShowsCancelEvenWhenTheStoredPhaseIsCancelled() {
         compose.setContent {
             GalleryTheme {

@@ -3,9 +3,12 @@ package com.useinoski.gallerycleanup.media
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import com.useinoski.gallerycleanup.media.category.toRuleMetadata
 import com.useinoski.gallerycleanup.model.MediaItem
+import com.useinoski.gallerycleanup.model.MediaItemMetadata
 import com.useinoski.gallerycleanup.model.MediaType
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -26,10 +29,15 @@ import kotlinx.coroutines.withContext
 class MediaStoreMediaRepository(
     private val contentResolver: ContentResolver,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) : MediaRepository {
 
     override suspend fun count(readable: ReadableMedia): MediaCounts = withContext(ioDispatcher) {
-        assembleCounts(readable) { query -> contentResolver.count(query) }
+        assembleCounts(
+            readable = readable,
+            fetch = { query -> contentResolver.count(query) },
+            fetchAudio = { query -> contentResolver.loadAudio(query, sdkInt) },
+        )
     }
 
     override suspend fun page(request: MediaPageRequest): MediaPage {
@@ -118,6 +126,44 @@ private fun ContentResolver.load(spec: StoreQuery): List<MediaItem> {
             )
         }
         return items
+    }
+    noCursor()
+}
+
+/** The audio rows with the fields the music and voice note rule reads. */
+private fun ContentResolver.loadAudio(spec: StoreQuery, sdkInt: Int): List<MediaItemMetadata> {
+    val uri = spec.collectionUri()
+    // audioFactsColumns repeats _ID, which columns already has.
+    val projection = (columns.toList() + audioFactsColumns(sdkInt)).distinct().toTypedArray()
+    query(uri, projection, spec.toBundle(), null)?.use { cursor ->
+        val idColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+        val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+        val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+        val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+        val relativeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH)
+        val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+        val musicColumn = cursor.getColumnIndexOrThrow(COL_MUSIC)
+        val recordingColumn = cursor.getColumnIndex(COL_RECORDING)
+        val rows = ArrayList<MediaItemMetadata>(cursor.count)
+        while (cursor.moveToNext()) {
+            val id = cursor.getLong(idColumn)
+            // Through MediaItem, so the rule sees exactly what the scan gives it.
+            rows += MediaItem(
+                id = id,
+                uri = ContentUris.withAppendedId(uri, id).toString(),
+                type = spec.type,
+                dateAdded = cursor.getLong(dateColumn),
+                size = cursor.getLong(sizeColumn),
+                path = relativeItemPath(cursor.getString(relativeColumn), cursor.getString(nameColumn)),
+                mimeType = cursor.getString(mimeColumn),
+            ).toRuleMetadata(
+                AudioFacts(
+                    isMusic = cursor.getInt(musicColumn) != 0,
+                    isRecording = recordingColumn >= 0 && cursor.getInt(recordingColumn) != 0,
+                ),
+            )
+        }
+        return rows
     }
     noCursor()
 }

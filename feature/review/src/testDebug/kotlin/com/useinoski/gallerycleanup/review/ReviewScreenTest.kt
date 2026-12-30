@@ -12,11 +12,14 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -25,10 +28,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.model.MediaCategory
@@ -480,6 +487,108 @@ class ReviewScreenTest {
         compose.waitForIdle()
         val after = compose.onNodeWithTag(CARD_TAG).fetchSemanticsNode().positionInRoot.x
         assertEquals(before, after, 1f)
+    }
+
+    @Test
+    fun audioFilesAreListedByNameInTheGridAndOnTheCard() {
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.OtherAudio.toReviewCategory(),
+                    state = ReviewUiState.Items(
+                        listOf(
+                            item(1, "content://a", false).copy(mediaType = MediaType.Audio),
+                            item(2, "content://b", false).copy(mediaType = MediaType.Audio),
+                            item(3, "content://gone", false).copy(mediaType = MediaType.Audio),
+                        ),
+                    ),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> null },
+                    audioDetails = AudioDetailsLoader { uri ->
+                        when (uri) {
+                            "content://a" -> AudioDetails("PTT-0001.opus", durationMillis = 65_000)
+                            "content://b" -> AudioDetails("ring.ogg")
+                            else -> null
+                        }
+                    },
+                )
+            }
+        }
+        compose.onNodeWithText("PTT-0001.opus").assertIsDisplayed()
+        compose.onNodeWithText("01:05").assertIsDisplayed()
+        compose.onNodeWithText("ring.ogg").assertIsDisplayed()
+        compose.onNodeWithText("Audio file").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Image unavailable").assertCountEquals(0)
+        compose.onNodeWithText("One at a time").performClick()
+        compose.onNodeWithText("PTT-0001.opus").assertIsDisplayed()
+        compose.onNodeWithText("01:05").assertIsDisplayed()
+    }
+
+    @Test
+    fun audioRowsCanBeSelected() {
+        val selected = mutableStateOf(emptySet<String>())
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.Music.toReviewCategory(),
+                    state = ReviewUiState.Items(listOf(item(1, "content://a", false).copy(mediaType = MediaType.Audio))),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> null },
+                    selectedKeys = selected.value,
+                    onStartSelection = { picked -> selected.value += picked.stableKey },
+                    onToggleSelection = { picked -> selected.value -= picked.stableKey },
+                )
+            }
+        }
+        compose.onNodeWithTag("review-item-Audio-1").performTouchInput { longClick() }
+        compose.onNodeWithText("1 selected").assertIsDisplayed()
+        compose.onNodeWithTag("review-item-Audio-1").performClick()
+        compose.onNodeWithText("Music · 1").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun trashAndKeepStayOnScreenAtTheLargestFont() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                MaterialTheme {
+                    ReviewScreen(
+                        category = MediaCategory.People.toReviewCategory(),
+                        state = ReviewUiState.Items(listOf(item(1, "content://a", false))),
+                        onBack = {},
+                        thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                        selectedKeys = setOf("Image:1"),
+                    )
+                }
+            }
+        }
+        val screen = compose.onRoot().getUnclippedBoundsInRoot()
+        for (label in listOf("Select all", "Unselect all", "Trash", "Keep")) {
+            val button = compose.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$label is cut off: $button", button.left >= screen.left && button.right <= screen.right)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun inLandscapeTheCardKeepsItsHeightWithTheButtonsBesideIt() {
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.People.toReviewCategory(),
+                    state = ReviewUiState.Items(listOf(item(1, "content://a", false))),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    initialOneAtATime = true,
+                )
+            }
+        }
+        val card = compose.onNodeWithTag(CARD_TAG).getUnclippedBoundsInRoot()
+        assertTrue("card is ${card.height} high", card.height > 200.dp)
+        for (label in listOf("Clear", "Keep", "Skip")) {
+            val button = compose.onNodeWithText(label).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue("$label is not beside the card", button.left >= card.right)
+        }
     }
 
     private fun show(

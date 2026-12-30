@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.media
 
+import com.useinoski.gallerycleanup.media.category.toRuleMetadata
 import com.useinoski.gallerycleanup.model.MediaItem
 import com.useinoski.gallerycleanup.model.MediaType
 import org.junit.Assert.assertEquals
@@ -13,29 +14,37 @@ class MediaCountTest {
         val seen = mutableListOf<StoreQuery>()
         val counts = assembleCounts(
             ReadableMedia(images = true, videos = false, audio = false),
-        ) { query ->
-            seen += query
-            4
-        }
+            fetch = { query ->
+                seen += query
+                4
+            },
+            fetchAudio = { error("audio is not readable") },
+        )
         assertEquals(MediaCounts(images = 4, videos = null, music = null, otherAudio = null), counts)
         assertEquals(listOf(MediaType.Image), seen.map { it.type })
     }
 
     @Test
-    fun audioCountSplitsMusicFromEverythingElse() {
+    fun audioCountsFollowTheListsAndFileAWhatsAppVoiceNoteAsOther() {
         val seen = mutableListOf<StoreQuery>()
         val counts = assembleCounts(
             ReadableMedia(images = false, videos = false, audio = true),
-        ) { query ->
-            seen += query
-            if (query.selection.contains("$COL_MUSIC != 0")) 30 else 6
-        }
-        assertEquals(30, counts.music)
-        assertEquals(6, counts.otherAudio)
-        assertEquals(36, counts.audio)
-        assertTrue(seen.all { NOT_PENDING in it.selection })
-        assertTrue(seen.any { "$COL_MUSIC != 0" in it.selection })
-        assertTrue(seen.any { "$COL_MUSIC = 0" in it.selection })
+            fetch = { error("photos and videos are not readable") },
+            fetchAudio = { query ->
+                seen += query
+                listOf(
+                    audio("Music/song.mp3", isMusic = true),
+                    // MediaStore flags WhatsApp voice notes as music.
+                    audio("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/202653/PTT-20261230-WA0001.opus", isMusic = true),
+                    audio("Recordings/Voice 001.m4a", isMusic = false, isRecording = true),
+                    audio("Ringtones/ring.ogg", isMusic = false),
+                )
+            },
+        )
+        assertEquals(1, counts.music)
+        assertEquals(3, counts.otherAudio)
+        assertEquals(4, counts.audio)
+        assertEquals(listOf(StoreQuery(MediaType.Audio, NOT_PENDING)), seen)
     }
 
     @Test
@@ -74,6 +83,16 @@ class MediaCountTest {
         assertEquals("IMG_0001.jpg", relativeItemPath(null, "IMG_0001.jpg"))
         assertNull(relativeItemPath("  ", " "))
     }
+
+    private fun audio(path: String, isMusic: Boolean, isRecording: Boolean = false) = MediaItem(
+        id = 1,
+        uri = "content://media/external/audio/media/1",
+        type = MediaType.Audio,
+        dateAdded = 0,
+        size = 1,
+        path = path,
+        mimeType = null,
+    ).toRuleMetadata(AudioFacts(isMusic = isMusic, isRecording = isRecording))
 
     private fun sample(id: Long) = MediaItem(
         id = id,

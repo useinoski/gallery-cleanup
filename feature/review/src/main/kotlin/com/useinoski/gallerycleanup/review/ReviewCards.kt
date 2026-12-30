@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -72,6 +76,9 @@ internal const val CARD_TAG = "review-card"
  * saved or a swipe while [enabled] is false. A sensitive photo stays blurred until
  * it is tapped, the same rule as a grid cell, and is blurred again on the
  * next card.
+ *
+ * [sideActions] puts the buttons beside the card, for a phone in landscape.
+ * Null means the caller shows them in the bottom bar.
  */
 @Composable
 internal fun OneAtATime(
@@ -80,57 +87,107 @@ internal fun OneAtATime(
     total: Int,
     pileSize: Int,
     loader: ThumbnailLoader,
+    audioDetails: AudioDetailsLoader,
     sdkInt: Int,
     enabled: Boolean,
     onSwipeKeep: () -> Unit,
     onSwipeClear: () -> Unit,
     modifier: Modifier = Modifier,
+    sideActions: (@Composable (Modifier) -> Unit)? = null,
 ) {
+    val card: @Composable (Modifier) -> Unit = { cardModifier ->
+        if (current == null) {
+            DoneMessage(pileSize, cardModifier)
+        } else {
+            SwipeCard(
+                item = current,
+                loader = loader,
+                audioDetails = audioDetails,
+                sdkInt = sdkInt,
+                enabled = enabled,
+                // Beside the buttons the card is wide and low. Cropping would
+                // leave a strip of a portrait photo.
+                contentScale = if (sideActions == null) ContentScale.Crop else ContentScale.Fit,
+                onSwipeKeep = onSwipeKeep,
+                onSwipeClear = onSwipeClear,
+                modifier = cardModifier,
+            )
+        }
+    }
+    if (sideActions != null) {
+        Row(
+            modifier = modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            card(Modifier.weight(1f).fillMaxHeight())
+            Column(
+                modifier = Modifier.width(SIDE_WIDTH.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (current != null) CardPosition(position, total)
+                sideActions(Modifier)
+                if (current != null) CardHint()
+            }
+        }
+        return
+    }
     Column(
         modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (current == null) {
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.review_card_done),
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-            )
-            if (pileSize > 0) {
-                Text(
-                    text = stringResource(R.string.review_card_done_pile),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            return@Column
+        if (current != null) {
+            CardPosition(position, total)
+            Spacer(Modifier.height(12.dp))
         }
+        card(Modifier.fillMaxWidth().weight(1f))
+        if (current != null) {
+            CardHint(Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun CardPosition(position: Int, total: Int) {
+    Text(
+        text = stringResource(R.string.review_card_position, position.coerceIn(1, total), total),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun CardHint(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.review_card_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun DoneMessage(pileSize: Int, modifier: Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
         Text(
-            text = stringResource(R.string.review_card_position, position.coerceIn(1, total), total),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-        SwipeCard(
-            item = current,
-            loader = loader,
-            sdkInt = sdkInt,
-            enabled = enabled,
-            onSwipeKeep = onSwipeKeep,
-            onSwipeClear = onSwipeClear,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-        )
-        Text(
-            text = stringResource(R.string.review_card_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = stringResource(R.string.review_card_done),
+            style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 12.dp),
         )
+        if (pileSize > 0) {
+            Text(
+                text = stringResource(R.string.review_card_done_pile),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
     }
 }
 
@@ -138,8 +195,10 @@ internal fun OneAtATime(
 private fun SwipeCard(
     item: ReviewItem,
     loader: ThumbnailLoader,
+    audioDetails: AudioDetailsLoader,
     sdkInt: Int,
     enabled: Boolean,
+    contentScale: ContentScale,
     onSwipeKeep: () -> Unit,
     onSwipeClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -153,6 +212,7 @@ private fun SwipeCard(
         bitmap = loader.load(item.contentUri, CARD_SIZE_PX)
         loadFinished = true
     }
+    val audio = if (item.mediaType == MediaType.Audio) rememberAudioDetails(item.contentUri, audioDetails) else null
     val scope = rememberCoroutineScope()
     // pointerInput keeps the lambda from its first composition, so the
     // current value has to be read through a state.
@@ -166,7 +226,7 @@ private fun SwipeCard(
         sdkInt = sdkInt,
     )
     val description = when {
-        item.mediaType == MediaType.Audio -> stringResource(R.string.review_card_audio)
+        item.mediaType == MediaType.Audio -> audio?.name ?: stringResource(R.string.review_card_audio)
         privacy == ThumbnailPrivacy.Clear -> stringResource(R.string.review_photo)
         else -> stringResource(R.string.review_hidden_photo)
     }
@@ -220,17 +280,13 @@ private fun SwipeCard(
     ) {
         val sharp = bitmap
         when {
-            sharp != null && privacy == ThumbnailPrivacy.Clear -> CardImage(sharp, Modifier.fillMaxSize())
-            sharp != null && privacy == ThumbnailPrivacy.Blurred -> CardImage(sharp, Modifier.fillMaxSize().privacyBlur())
+            item.mediaType == MediaType.Audio -> AudioCard(audio, sharp)
+            sharp != null && privacy == ThumbnailPrivacy.Clear -> CardImage(sharp, contentScale, Modifier.fillMaxSize())
+            sharp != null && privacy == ThumbnailPrivacy.Blurred -> CardImage(sharp, contentScale, Modifier.fillMaxSize().privacyBlur())
             sharp != null && privacy == ThumbnailPrivacy.Obscured -> {
                 val blocked = remember(sharp) { pixelate(sharp) }
-                CardImage(blocked, Modifier.fillMaxSize())
+                CardImage(blocked, contentScale, Modifier.fillMaxSize())
             }
-            item.mediaType == MediaType.Audio && loadFinished -> Text(
-                text = stringResource(R.string.review_card_audio),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             loadFinished -> Icon(
                 painter = painterResource(
                     if (item.sensitive) R.drawable.ic_review_hidden else R.drawable.ic_review_broken,
@@ -255,17 +311,42 @@ private fun SwipeCard(
 }
 
 @Composable
-private fun CardImage(bitmap: Bitmap, modifier: Modifier) {
+private fun CardImage(bitmap: Bitmap, contentScale: ContentScale, modifier: Modifier) {
     Image(
         bitmap = bitmap.asImageBitmap(),
         contentDescription = null,
-        contentScale = ContentScale.Crop,
+        contentScale = contentScale,
         modifier = modifier,
     )
 }
 
+/** An audio file's card: its name and details, under the album art if it has any. */
+@Composable
+private fun AudioCard(details: AudioDetails?, art: Bitmap?) {
+    Column(
+        modifier = Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (art != null) {
+            CardImage(
+                art,
+                ContentScale.Fit,
+                Modifier.weight(1f, fill = false).sizeIn(maxWidth = 200.dp, maxHeight = 200.dp),
+            )
+        }
+        Text(
+            text = details?.name ?: stringResource(R.string.review_card_audio),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        AudioSummary(details)
+    }
+}
+
 /**
- * Bottom of one-at-a-time mode: Clear and Keep for the card on screen, Skip,
+ * The buttons of one-at-a-time mode: Clear and Keep for the card on screen, Skip,
  * and once something is on the pile, one button that sends the whole pile
  * to the system trash (the system asks before anything moves).
  */
@@ -278,11 +359,11 @@ internal fun CardActions(
     onClear: () -> Unit,
     onSkip: () -> Unit,
     onClearNow: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         if (current != null) {
@@ -329,3 +410,4 @@ private const val CARD_SIZE_PX = 1080
 private const val SWIPE_THRESHOLD = 120
 private const val SPRING_BACK_DELAY_MILLIS = 400L
 private const val CARD_TILT = 40f
+private const val SIDE_WIDTH = 280
