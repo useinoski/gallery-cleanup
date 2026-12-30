@@ -13,8 +13,9 @@ package com.useinoski.gallerycleanup.model
  *
  * [Partial] applies only to photos and videos on Android 14 (API 34) and
  * higher, when the user chose "Select photos and videos". Audio is never partial.
- * [PermanentlyDenied] means the system will not show the dialog again; the
- * user has to change it in Settings.
+ * [Denied] means the system can still show the dialog, also after the user
+ * closed it without an answer. [PermanentlyDenied] means the system will not
+ * show the dialog again; the user has to change it in Settings.
  */
 sealed class PermissionState {
     data object Full : PermissionState()

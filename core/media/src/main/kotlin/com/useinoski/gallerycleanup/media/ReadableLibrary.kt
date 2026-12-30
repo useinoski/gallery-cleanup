@@ -7,10 +7,10 @@ package com.useinoski.gallerycleanup.media
  * the first answer would keep going after the user revoked access, or would
  * start audio after they had turned the opt-in off.
  *
- * [wasAsked] is reported as true and rationale as false. Neither changes
+ * `wasDenied` is reported as true and rationale as false. Neither changes
  * [com.useinoski.gallerycleanup.model.PermissionState.canRead], which is the
  * only thing this class uses. The home screen still does the full check,
- * because it has to tell "never asked" from "permanently denied".
+ * because it has to tell "can still be asked" from "permanently denied".
  */
 class ReadableLibrary(
     private val sdkInt: Int,
@@ -22,7 +22,7 @@ class ReadableLibrary(
             sdkInt = sdkInt,
             granted = granted(),
             shouldShowRationale = { false },
-            wasAsked = { true },
+            wasDenied = { true },
         )
         return ReadableMedia(
             images = access.images.canRead,

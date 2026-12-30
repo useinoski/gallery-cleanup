@@ -85,7 +85,8 @@ fun GalleryApp(
     val activity = LocalActivity.current
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) {
+    ) { result ->
+        reader.onResult(result.keys)
         viewModel.refresh(reader.snapshot())
     }
 
@@ -96,7 +97,7 @@ fun GalleryApp(
 
     fun launch(permissions: List<String>) {
         if (permissions.isEmpty() || activity == null) return
-        reader.markAsked(permissions)
+        reader.onRequest()
         launcher.launch(permissions.toTypedArray())
     }
 

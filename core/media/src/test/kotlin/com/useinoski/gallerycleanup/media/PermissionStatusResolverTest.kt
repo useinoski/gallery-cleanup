@@ -18,7 +18,7 @@ class PermissionStatusResolverTest {
 
     @Test
     fun android12_neverAskedIsDeniedRatherThanPermanent() {
-        val access = resolve(sdk = 31, granted = emptySet(), asked = emptySet())
+        val access = resolve(sdk = 31, granted = emptySet(), denied = emptySet())
         assertEquals(PermissionState.Denied, access.images)
         assertEquals(PermissionState.Denied, access.audio)
     }
@@ -28,7 +28,7 @@ class PermissionStatusResolverTest {
         val access = resolve(
             sdk = 30,
             granted = emptySet(),
-            asked = setOf(MediaPermissions.READ_EXTERNAL_STORAGE),
+            denied = setOf(MediaPermissions.READ_EXTERNAL_STORAGE),
             rationale = emptySet(),
         )
         assertEquals(PermissionState.PermanentlyDenied, access.images)
@@ -41,7 +41,7 @@ class PermissionStatusResolverTest {
         val access = resolve(
             sdk = 32,
             granted = emptySet(),
-            asked = setOf(MediaPermissions.READ_EXTERNAL_STORAGE),
+            denied = setOf(MediaPermissions.READ_EXTERNAL_STORAGE),
             rationale = setOf(MediaPermissions.READ_EXTERNAL_STORAGE),
         )
         assertEquals(PermissionState.Denied, access.images)
@@ -52,7 +52,7 @@ class PermissionStatusResolverTest {
         val access = resolve(
             sdk = 33,
             granted = setOf(MediaPermissions.READ_MEDIA_IMAGES, MediaPermissions.READ_MEDIA_VISUAL_USER_SELECTED),
-            asked = setOf(MediaPermissions.READ_MEDIA_VIDEO, MediaPermissions.READ_MEDIA_AUDIO),
+            denied = setOf(MediaPermissions.READ_MEDIA_VIDEO, MediaPermissions.READ_MEDIA_AUDIO),
             rationale = setOf(MediaPermissions.READ_MEDIA_VIDEO),
         )
         assertEquals(PermissionState.Full, access.images)
@@ -65,7 +65,7 @@ class PermissionStatusResolverTest {
         val access = resolve(
             sdk = 34,
             granted = setOf(MediaPermissions.READ_MEDIA_VISUAL_USER_SELECTED),
-            asked = setOf(MediaPermissions.READ_MEDIA_IMAGES, MediaPermissions.READ_MEDIA_VIDEO),
+            denied = setOf(MediaPermissions.READ_MEDIA_IMAGES, MediaPermissions.READ_MEDIA_VIDEO),
             rationale = emptySet(),
         )
         assertEquals(PermissionState.Partial, access.images)
@@ -109,7 +109,7 @@ class PermissionStatusResolverTest {
         val access = resolve(
             sdk = 35,
             granted = emptySet(),
-            asked = setOf(
+            denied = setOf(
                 MediaPermissions.READ_MEDIA_IMAGES,
                 MediaPermissions.READ_MEDIA_VIDEO,
                 MediaPermissions.READ_MEDIA_AUDIO,
@@ -120,17 +120,28 @@ class PermissionStatusResolverTest {
         assertEquals(PermissionState.PermanentlyDenied, access.audio)
     }
 
+    @Test
+    fun aDialogClosedWithoutAnAnswerCanBeShownAgain() {
+        // Closing with Back leaves no rationale, like a permanent denial does.
+        for (sdk in listOf(30, 33, 34, 36)) {
+            val access = resolve(sdk = sdk, granted = emptySet(), denied = emptySet(), rationale = emptySet())
+            assertEquals("photos on $sdk", PermissionState.Denied, access.images)
+            assertEquals("videos on $sdk", PermissionState.Denied, access.videos)
+            assertEquals("audio on $sdk", PermissionState.Denied, access.audio)
+        }
+    }
+
     private fun resolve(
         sdk: Int,
         granted: Set<String>,
-        asked: Set<String> = granted,
+        denied: Set<String> = granted,
         rationale: Set<String> = emptySet(),
     ): LibraryAccess {
         return PermissionStatusResolver.resolve(
             sdkInt = sdk,
             granted = granted,
             shouldShowRationale = { permission -> permission in rationale },
-            wasAsked = { permission -> permission in asked },
+            wasDenied = { permission -> permission in denied },
         )
     }
 }

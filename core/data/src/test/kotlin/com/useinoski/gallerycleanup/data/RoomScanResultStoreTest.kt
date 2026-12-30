@@ -226,8 +226,10 @@ class RoomScanResultStoreTest {
         store.markKept(listOf(kept.key))
         store.markTrashed(listOf(trashed.key))
 
+        assertTrue(store.hasResults())
         store.clearResults()
 
+        assertFalse(store.hasResults())
         assertNull(dao.find(1, MediaType.Image))
         assertNull(dao.find(2, MediaType.Audio))
         assertNull(dao.find(3, MediaType.Video))

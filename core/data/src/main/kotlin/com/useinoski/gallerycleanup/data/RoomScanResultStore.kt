@@ -396,6 +396,9 @@ class RoomScanResultStore internal constructor(
         }
     }
 
+    /** False until the first scan stores something, and again after [clearResults]. */
+    suspend fun hasResults(): Boolean = results.hasRows()
+
     /**
      * Every kept item becomes pending again. Trashed rows are not changed.
      * The next scan may replace a row that this call returned to pending.

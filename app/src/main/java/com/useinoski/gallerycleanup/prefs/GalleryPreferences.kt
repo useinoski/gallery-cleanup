@@ -21,7 +21,7 @@ internal const val GALLERY_PREFS = "gallery_cleanup"
  */
 class GalleryPreferences(
     private val prefs: SharedPreferences,
-) : OnboardingStore, AudioScanStore, VideoScanStore, AskedPermissionStore, ReviewSettingsStore,
+) : OnboardingStore, AudioScanStore, VideoScanStore, DeniedPermissionStore, ReviewSettingsStore,
     AnimeScanStore, FullRescanStore, MusicScanStore {
 
     override fun isComplete(): Boolean = prefs.getBoolean(KEY_ONBOARDING, false)
@@ -52,17 +52,18 @@ class GalleryPreferences(
         prefs.edit().putBoolean(KEY_VIDEO, enabled).commit()
     }
 
-    override fun wasAsked(permission: String): Boolean = asked().contains(permission)
+    /**
+     * A copy. getStringSet can return the live set stored in the preferences
+     * object, and that one must not be changed or handed out.
+     */
+    override fun deniedPermissions(): Set<String> =
+        prefs.getStringSet(KEY_DENIED, emptySet()).orEmpty().toSet()
 
-    override fun markAsked(permissions: Collection<String>) {
-        if (permissions.isEmpty()) return
-        // getStringSet can return the live set stored in the preferences object.
-        // Mutating that set and writing it back is silently ignored. `asked()`
-        // copies it, and `+` builds a new set.
-        prefs.edit().putStringSet(KEY_ASKED, asked() + permissions).commit()
+    /** Called on every resume, so an unchanged set is not written again. */
+    override fun setDeniedPermissions(permissions: Set<String>) {
+        if (permissions == deniedPermissions()) return
+        prefs.edit().putStringSet(KEY_DENIED, permissions).commit()
     }
-
-    private fun asked(): Set<String> = prefs.getStringSet(KEY_ASKED, emptySet()).orEmpty().toSet()
 
     /**
      * Stored as [MediaCategory.id]. An id this build does not know is ignored.
@@ -115,8 +116,9 @@ class GalleryPreferences(
 
     /**
      * Missing means the rows were scored before photo rules were versioned,
-     * which is version 1. A fresh install has no rows, so the one rescan
-     * that answer causes finds nothing to do.
+     * which is version 1. A fresh install has no rows, and its first scan
+     * records the current version before it starts, so nothing is scored
+     * twice. See `NudityRescore.recordCurrentLevels`.
      */
     override fun scoredPhotoRulesVersion(): Int = prefs.getInt(KEY_PHOTO_RULES_SCORED, 1)
 
@@ -156,7 +158,7 @@ class GalleryPreferences(
         const val KEY_ONBOARDING = "onboarding_complete"
         const val KEY_AUDIO = "audio_scanning_enabled"
         const val KEY_VIDEO = "video_scanning_enabled"
-        const val KEY_ASKED = "asked_permissions"
+        const val KEY_DENIED = "denied_permissions"
         const val KEY_HIDDEN_CATEGORIES = "hidden_categories"
         const val KEY_SHOWN_OPT_IN = "shown_opt_in_categories"
         const val KEY_NUDITY_STRICTNESS = "nudity_strictness"

@@ -52,13 +52,15 @@ interface MusicScanStore {
 }
 
 /**
- * Which system dialogs have already been shown.
- * Android uses the same "do not show rationale" signal for "never asked" and
- * "permanently denied". This flag is how those two are told apart.
+ * Which permissions the user has said no to.
+ * Android uses the same "do not show rationale" signal for "never asked",
+ * "closed without an answer" and "permanently denied". This set is how the
+ * last one is told apart. See
+ * [com.useinoski.gallerycleanup.media.PermissionDenials] for what goes in it.
  */
-interface AskedPermissionStore {
-    fun wasAsked(permission: String): Boolean
-    fun markAsked(permissions: Collection<String>)
+interface DeniedPermissionStore {
+    fun deniedPermissions(): Set<String>
+    fun setDeniedPermissions(permissions: Set<String>)
 }
 
 /**

@@ -84,4 +84,24 @@ class NudityRescoreTest {
         assertEquals(FlagPolicy.PHOTO_RULES_VERSION, settings.scoredPhotoRulesVersion())
         assertEquals(pipeline, NudityRescore(settings).rescanVersions(pipeline))
     }
+
+    @Test
+    fun theFirstScanScoresNothingTwice() = runTest {
+        // What a fresh install reports: rules version 1, and a level the user
+        // may already have changed in Settings before the first scan.
+        val settings = MemoryReviewSettings(strictness = NudityStrictness.Strict, scoredPhotoRules = 1)
+        NudityRescore.recordCurrentLevels(settings)
+        val rescore = NudityRescore(settings)
+        assertEquals(pipeline, rescore.rescanVersions(pipeline))
+        assertEquals(FlagPolicy.thresholds(NudityStrictness.Strict), rescore.thresholds)
+    }
+
+    @Test
+    fun aChangeWhileTheFirstScanIsStoppedStillRescores() = runTest {
+        val settings = MemoryReviewSettings(scoredPhotoRules = 1)
+        NudityRescore.recordCurrentLevels(settings)
+        // The first scan stored some rows and was cancelled. Then the user picks Strict.
+        settings.setNudityStrictness(NudityStrictness.Strict)
+        assertEquals(setOf(FlagPolicy.AUDIO_RULE), NudityRescore(settings).rescanVersions(pipeline))
+    }
 }

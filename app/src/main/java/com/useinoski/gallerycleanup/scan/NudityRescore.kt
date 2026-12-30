@@ -29,6 +29,10 @@ import com.useinoski.gallerycleanup.settings.ReviewSettingsStore
  *
  * A change made while a scan runs is not lost: that pass recorded the level
  * it used, which differs from the new one, so the next scan rescans.
+ *
+ * With no stored rows there is nothing to rescore. Call
+ * [recordCurrentLevels] first then, or the first scan would classify every
+ * photo and video in the walk and once more after it.
  */
 internal class NudityRescore(private val settings: ReviewSettingsStore) {
     val strictness: NudityStrictness = settings.nudityStrictness()
@@ -46,6 +50,19 @@ internal class NudityRescore(private val settings: ReviewSettingsStore) {
         if (needed && runs.readRun().phase == ScanPhase.Completed) {
             settings.markNudityStrictnessScored(strictness)
             if (rulesChanged) settings.markPhotoRulesScored(FlagPolicy.PHOTO_RULES_VERSION)
+        }
+    }
+
+    companion object {
+        /**
+         * Before a pass that starts with no stored rows. Every row it writes
+         * uses the current strictness and rules. If the scan is stopped and
+         * the strictness changes before it goes on, the recorded level no
+         * longer matches, and the rows stored so far are rescored.
+         */
+        fun recordCurrentLevels(settings: ReviewSettingsStore) {
+            settings.markNudityStrictnessScored(settings.nudityStrictness())
+            settings.markPhotoRulesScored(FlagPolicy.PHOTO_RULES_VERSION)
         }
     }
 }

@@ -52,14 +52,15 @@ internal object ScanRuntime {
         return LibraryScan { openPass(appContext) }
     }
 
-    private fun openPass(appContext: Context): LibraryScan.Pass {
+    private suspend fun openPass(appContext: Context): LibraryScan.Pass {
         val results = store(appContext)
         val records = RoomAnalysisRecords(results)
+        val preferences = GalleryPreferences(
+            appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
+        )
+        if (!results.hasResults()) NudityRescore.recordCurrentLevels(preferences)
         val classifier = OnDeviceImageClassifier(appContext)
         try {
-            val preferences = GalleryPreferences(
-                appContext.getSharedPreferences(GALLERY_PREFS, Context.MODE_PRIVATE),
-            )
             val nudity = NudityRescore(preferences)
             val anime = AnimeRescan(preferences)
             val full = FullRescan(preferences)
