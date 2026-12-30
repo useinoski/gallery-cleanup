@@ -45,7 +45,10 @@
     <string name="audio_help">Music and other audio are counted on this phone only, and only after you turn this on.</string>
     <string name="audio_blocked">Audio access is blocked. You can allow it in Settings. Tahir still will not upload anything.</string>
     <string name="audio_need_photos">On Android 11 and 12, audio uses the same storage permission as photos. Allow photos and videos first, then turn audio scanning on.</string>
-    <string name="audio_split">%1$,d music · %2$,d other</string>
+    <plurals name="audio_files">
+        <item quantity="one">%1$,d file</item>
+        <item quantity="other">%1$,d files</item>
+    </plurals>
 
     <string name="scan_start">Start scan</string>
     <string name="scan_again">Scan for changes</string>
@@ -60,7 +63,7 @@
     <string name="scan_access_back">Access is back. Start the scan to continue from the last saved batch.</string>
     <string name="scan_failed">The scan stopped before it finished. Start again to continue from the last saved batch.</string>
     <string name="scan_videos_title">Scan videos</string>
-    <string name="scan_videos_on_help">Checks a few frames of every video. Slower.</string>
+    <string name="scan_videos_on_help">Checks a few frames of every video and listens for music. Slower.</string>
     <string name="scan_videos_off_help">Videos are skipped this time. Ones already listed stay listed.</string>
     <string name="scan_need_access">Allow photos or videos before scanning.</string>
 

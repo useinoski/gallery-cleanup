@@ -151,7 +151,7 @@ class GalleryScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("30 music · 6 other").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("36 files").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Turn on audio scanning").assertCountEquals(0)
     }
 

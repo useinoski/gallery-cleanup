@@ -538,7 +538,7 @@ private fun VideoScanSwitch(enabled: Boolean, onChange: (Boolean) -> Unit) {
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(
                 text = stringResource(R.string.scan_videos_title),
                 style = MaterialTheme.typography.bodyLarge,
@@ -741,11 +741,12 @@ private fun AudioCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            val music = counts.music
-            val other = counts.otherAudio
-            if (audioScanningEnabled && access.audio.canRead && music != null && other != null) {
+            // Only the total. Before the scan has listened to a file, music or
+            // not is a guess from its tags, and the lists would contradict it.
+            val total = counts.audio
+            if (audioScanningEnabled && access.audio.canRead && total != null) {
                 Text(
-                    text = stringResource(R.string.audio_split, music, other),
+                    text = pluralStringResource(R.plurals.audio_files, total, total),
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
