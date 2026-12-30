@@ -105,7 +105,14 @@ fun HomeScreen(
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         WaterHeader(
             left = left,
-            showCount = running || scan.phase != ScanPhase.Idle || left > 0,
+            // With every list turned off, a zero would read as "all clear"
+            // although items may be waiting in the lists that are hidden.
+            showCount = visibleTiles.isNotEmpty() && (running || scan.phase != ScanPhase.Idle || left > 0),
+            message = when {
+                running -> R.string.scan_running
+                scan.phase == ScanPhase.AccessRevoked && accessIsBack(scan, access, canScan) -> R.string.scan_access_back
+                else -> scanMessage(scan.phase)
+            },
             scan = scan,
             running = running,
             loading = loading,
@@ -211,6 +218,7 @@ fun HomeScreen(
 private fun WaterHeader(
     left: Int,
     showCount: Boolean,
+    message: Int,
     scan: ScanProgress,
     running: Boolean,
     loading: Boolean,
@@ -307,7 +315,7 @@ private fun WaterHeader(
             Column(modifier = Modifier.padding(end = 12.dp)) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = stringResource(scanMessage(if (running) ScanPhase.Running else scan.phase)),
+                    text = stringResource(message),
                     style = MaterialTheme.typography.bodyMedium,
                     color = onWater.copy(alpha = 0.9f),
                 )
@@ -564,6 +572,19 @@ internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.OldItems,
     -> error("No Home tile for ${category.name}")
 }
+
+/**
+ * True when everything the stopped scan was reading can be read again. A scan
+ * that found no access at all has no types; then any access is enough.
+ */
+private fun accessIsBack(scan: ScanProgress, access: LibraryAccess, canScan: Boolean): Boolean =
+    canScan && scan.byType.all { progress ->
+        when (progress.type) {
+            MediaType.Image -> access.images.canRead
+            MediaType.Video -> access.videos.canRead
+            MediaType.Audio -> access.audio.canRead
+        }
+    }
 
 private fun scanMessage(phase: ScanPhase): Int = when (phase) {
     ScanPhase.Idle -> R.string.scan_idle

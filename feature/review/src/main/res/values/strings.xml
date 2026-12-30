@@ -47,6 +47,14 @@
     <string name="review_card_tap_to_see">Tap to see</string>
     <string name="review_card_pile">Clear %1$,d now</string>
     <string name="review_card_done">You have decided on everything here.</string>
+    <plurals name="review_card_done_skipped">
+        <item quantity="one">You skipped %1$,d item.</item>
+        <item quantity="other">You skipped %1$,d items.</item>
+    </plurals>
+    <string name="review_card_done_skipped_help">Skipped items stay in this list. Tap Show all to see them.</string>
+    <string name="review_audio_play">Play</string>
+    <string name="review_audio_stop">Stop</string>
+    <string name="review_audio_failed">Couldn\'t play this file.</string>
     <string name="review_card_done_pile">Tap “Clear now” to send the ones you chose to the system trash.</string>
     <string name="review_card_audio">Audio file</string>
 </resources>

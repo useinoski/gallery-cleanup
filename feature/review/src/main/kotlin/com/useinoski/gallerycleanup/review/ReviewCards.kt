@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,8 +87,11 @@ internal fun OneAtATime(
     position: Int,
     total: Int,
     pileSize: Int,
+    skippedCount: Int,
     loader: ThumbnailLoader,
     audioDetails: AudioDetailsLoader,
+    playback: AudioPlayback,
+    onTogglePlay: (String) -> Unit,
     sdkInt: Int,
     enabled: Boolean,
     onSwipeKeep: () -> Unit,
@@ -97,12 +101,14 @@ internal fun OneAtATime(
 ) {
     val card: @Composable (Modifier) -> Unit = { cardModifier ->
         if (current == null) {
-            DoneMessage(pileSize, cardModifier)
+            DoneMessage(pileSize, skippedCount, cardModifier)
         } else {
             SwipeCard(
                 item = current,
                 loader = loader,
                 audioDetails = audioDetails,
+                playback = playback,
+                onTogglePlay = onTogglePlay,
                 sdkInt = sdkInt,
                 enabled = enabled,
                 // Beside the buttons the card is wide and low. Cropping would
@@ -168,17 +174,31 @@ private fun CardHint(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DoneMessage(pileSize: Int, modifier: Modifier) {
+private fun DoneMessage(pileSize: Int, skippedCount: Int, modifier: Modifier) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = stringResource(R.string.review_card_done),
+            // A skipped item is not decided. It is still in the list.
+            text = if (skippedCount > 0) {
+                pluralStringResource(R.plurals.review_card_done_skipped, skippedCount, skippedCount)
+            } else {
+                stringResource(R.string.review_card_done)
+            },
             style = MaterialTheme.typography.headlineSmall,
             textAlign = TextAlign.Center,
         )
+        if (skippedCount > 0) {
+            Text(
+                text = stringResource(R.string.review_card_done_skipped_help),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         if (pileSize > 0) {
             Text(
                 text = stringResource(R.string.review_card_done_pile),
@@ -196,6 +216,8 @@ private fun SwipeCard(
     item: ReviewItem,
     loader: ThumbnailLoader,
     audioDetails: AudioDetailsLoader,
+    playback: AudioPlayback,
+    onTogglePlay: (String) -> Unit,
     sdkInt: Int,
     enabled: Boolean,
     contentScale: ContentScale,
@@ -280,7 +302,13 @@ private fun SwipeCard(
     ) {
         val sharp = bitmap
         when {
-            item.mediaType == MediaType.Audio -> AudioCard(audio, sharp)
+            item.mediaType == MediaType.Audio -> AudioCard(
+                details = audio,
+                art = sharp,
+                playing = playback.playing == item.contentUri,
+                failed = playback.failed == item.contentUri,
+                onTogglePlay = { onTogglePlay(item.contentUri) },
+            )
             sharp != null && privacy == ThumbnailPrivacy.Clear -> CardImage(sharp, contentScale, Modifier.fillMaxSize())
             sharp != null && privacy == ThumbnailPrivacy.Blurred -> CardImage(sharp, contentScale, Modifier.fillMaxSize().privacyBlur())
             sharp != null && privacy == ThumbnailPrivacy.Obscured -> {
@@ -322,7 +350,13 @@ private fun CardImage(bitmap: Bitmap, contentScale: ContentScale, modifier: Modi
 
 /** An audio file's card: its name and details, under the album art if it has any. */
 @Composable
-private fun AudioCard(details: AudioDetails?, art: Bitmap?) {
+private fun AudioCard(
+    details: AudioDetails?,
+    art: Bitmap?,
+    playing: Boolean,
+    failed: Boolean,
+    onTogglePlay: () -> Unit,
+) {
     Column(
         modifier = Modifier.padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -341,7 +375,8 @@ private fun AudioCard(details: AudioDetails?, art: Bitmap?) {
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
-        AudioSummary(details)
+        AudioSummary(details, failed)
+        PlayButton(playing, onTogglePlay, Modifier.padding(top = 8.dp).size(64.dp))
     }
 }
 

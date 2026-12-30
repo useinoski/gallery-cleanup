@@ -525,6 +525,62 @@ class ReviewScreenTest {
     }
 
     @Test
+    fun audioPlaysFromTheCardAndStopsWhenTheCardIsLeft() {
+        val playback = mutableStateOf(AudioPlayback())
+        var stops = 0
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.OtherAudio.toReviewCategory(),
+                    state = ReviewUiState.Items(
+                        listOf(
+                            item(1, "content://a", false).copy(mediaType = MediaType.Audio),
+                            item(2, "content://b", false).copy(mediaType = MediaType.Audio),
+                        ),
+                    ),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> null },
+                    initialOneAtATime = true,
+                    playback = playback.value,
+                    onTogglePlay = { uri -> playback.value = AudioPlayback(playing = uri) },
+                    onStopPlay = {
+                        stops++
+                        playback.value = AudioPlayback()
+                    },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Play").performClick()
+        compose.runOnIdle { assertEquals("content://a", playback.value.playing) }
+        compose.onNodeWithContentDescription("Stop").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, stops) }
+        compose.onNodeWithText("Skip").performClick()
+        compose.runOnIdle { assertEquals(1, stops) }
+        compose.onNodeWithContentDescription("Play").assertIsDisplayed()
+        compose.runOnIdle { playback.value = AudioPlayback(failed = "content://b") }
+        compose.onNodeWithText("Couldn't play this file.").assertIsDisplayed()
+    }
+
+    @Test
+    fun skippedItemsAreNotCalledDecided() {
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.People.toReviewCategory(),
+                    state = ReviewUiState.Items(listOf(item(1, "content://a", false), item(2, "content://b", false))),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    initialOneAtATime = true,
+                )
+            }
+        }
+        compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithText("Skip").performClick()
+        compose.onNodeWithText("You skipped 2 items.").assertIsDisplayed()
+        compose.onAllNodesWithText("You have decided on everything here.").assertCountEquals(0)
+    }
+
+    @Test
     fun audioRowsCanBeSelected() {
         val selected = mutableStateOf(emptySet<String>())
         compose.setContent {

@@ -88,6 +88,9 @@ internal fun ReviewScreen(
     initialOneAtATime: Boolean = false,
     onKeepOne: (ReviewItem) -> Unit = {},
     audioDetails: AudioDetailsLoader = AudioDetailsLoader { null },
+    playback: AudioPlayback = AudioPlayback(),
+    onTogglePlay: (String) -> Unit = {},
+    onStopPlay: () -> Unit = {},
 ) {
     // One photo at a time instead of the grid. Saved, so rotation keeps the
     // mode. In this mode the selection is the pile of items picked to clear;
@@ -107,6 +110,11 @@ internal fun ReviewScreen(
     // to, so Back leaves the screen.
     BackHandler(enabled = cardMode) { oneAtATime = false }
     val current = if (cardMode) nextCard(listed, selectedKeys, skipped) else null
+    // Only a file on screen may play: the current card, or any row of the
+    // grid. Skip, Keep, Clear, and leaving the card view all end here.
+    val playable = if (cardMode) listOfNotNull(current) else listed
+    val playingGone = playback.playing != null && playable.none { item -> item.contentUri == playback.playing }
+    LaunchedEffect(playingGone) { if (playingGone) onStopPlay() }
     val title = if (cardMode) {
         name
     } else if (selecting) {
@@ -224,8 +232,11 @@ internal fun ReviewScreen(
                     position = listed.size - listed.count { it.stableKey !in selectedKeys && it.stableKey !in skipped } + 1,
                     total = listed.size,
                     pileSize = selectedKeys.size,
+                    skippedCount = listed.count { it.stableKey in skipped && it.stableKey !in selectedKeys },
                     loader = thumbnails,
                     audioDetails = audioDetails,
+                    playback = playback,
+                    onTogglePlay = onTogglePlay,
                     sideActions = if (besideCard) cardActions else null,
                     sdkInt = sdkInt,
                     enabled = actionsEnabled,
@@ -252,6 +263,8 @@ internal fun ReviewScreen(
                             selected = selected,
                             selectionMode = selecting,
                             loader = audioDetails,
+                            playback = playback,
+                            onTogglePlay = { onTogglePlay(item.contentUri) },
                             onToggleSelection = { onToggleSelection(item) },
                             onStartSelection = { onStartSelection(item) },
                         )
