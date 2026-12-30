@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.review
 
+import androidx.compose.ui.test.swipeRight
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -435,6 +436,50 @@ class ReviewScreenTest {
         compose.onNodeWithTag(CARD_TAG).assert(privacy(ThumbnailPrivacy.Blurred))
         compose.onNodeWithTag(CARD_TAG).performClick()
         compose.onNodeWithTag(CARD_TAG).assert(privacy(ThumbnailPrivacy.Clear))
+    }
+
+    @Test
+    fun backLeavesAfterTheLastCardIsCleared() {
+        val state = mutableStateOf<ReviewUiState>(ReviewUiState.Items(listOf(item(1, "content://a", false))))
+        var backs = 0
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.People.toReviewCategory(),
+                    state = state.value,
+                    onBack = { backs++ },
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    sdkInt = 34,
+                    initialOneAtATime = true,
+                )
+            }
+        }
+        compose.runOnIdle { state.value = ReviewUiState.Empty }
+        compose.onNodeWithText("Back").performClick()
+        compose.runOnIdle { assertEquals(1, backs) }
+    }
+
+    @Test
+    fun aCardWhoseKeepDidNotGoThroughComesBack() {
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.People.toReviewCategory(),
+                    state = ReviewUiState.Items(listOf(item(1, "content://a", false))),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    sdkInt = 34,
+                    initialOneAtATime = true,
+                    onKeepOne = {}, // the database write failed, or a trash request is running
+                )
+            }
+        }
+        val before = compose.onNodeWithTag(CARD_TAG).fetchSemanticsNode().positionInRoot.x
+        compose.onNodeWithTag(CARD_TAG).performTouchInput { swipeRight() }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        val after = compose.onNodeWithTag(CARD_TAG).fetchSemanticsNode().positionInRoot.x
+        assertEquals(before, after, 1f)
     }
 
     private fun show(

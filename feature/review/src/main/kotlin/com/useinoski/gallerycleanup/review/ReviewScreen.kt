@@ -87,7 +87,6 @@ internal fun ReviewScreen(
     // mode. In this mode the selection is the pile of items picked to clear;
     // Back returns to the grid with that pile still selected.
     var oneAtATime by rememberSaveable(category.key) { mutableStateOf(initialOneAtATime) }
-    BackHandler(enabled = oneAtATime) { oneAtATime = false }
     // Skipped items go to the end of this visit only. Not saved.
     var skipped by remember(category.key) { mutableStateOf(emptySet<String>()) }
     // remember(category) resets the set when the user opens a different
@@ -98,6 +97,9 @@ internal fun ReviewScreen(
     val name = stringResource(category.titleRes)
     val listed = (state as? ReviewUiState.Items)?.items.orEmpty()
     val cardMode = oneAtATime && state is ReviewUiState.Items
+    // Only while a card is up. With nothing left there is no grid to return
+    // to, so Back leaves the screen.
+    BackHandler(enabled = cardMode) { oneAtATime = false }
     val current = if (cardMode) nextCard(listed, selectedKeys, skipped) else null
     val title = if (cardMode) {
         name
@@ -129,7 +131,7 @@ internal fun ReviewScreen(
                     },
                     navigationIcon = {
                         TextButton(
-                            onClick = { if (oneAtATime) oneAtATime = false else onBack() },
+                            onClick = { if (cardMode) oneAtATime = false else onBack() },
                             colors = ButtonDefaults.textButtonColors(contentColor = onWater),
                         ) {
                             Text(stringResource(R.string.review_back))
@@ -211,6 +213,7 @@ internal fun ReviewScreen(
                     pileSize = selectedKeys.size,
                     loader = thumbnails,
                     sdkInt = sdkInt,
+                    enabled = actionsEnabled,
                     onSwipeKeep = { current?.let(onKeepOne) },
                     onSwipeClear = { current?.let(onStartSelection) },
                     modifier = Modifier.fillMaxSize().padding(padding),

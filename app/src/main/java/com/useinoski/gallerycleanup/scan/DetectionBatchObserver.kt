@@ -67,8 +67,9 @@ private object NoCategoryRule : CategoryRule {
  * in the page still go through.
  *
  * A scored item replaces its category rows, even when no categories match.
- * If an image detector fails, the review row still uses the available scores
- * and the existing category rows are preserved.
+ * If a detector fails, the review row still uses the available scores, the
+ * lists they match are added to the existing category rows, and the row is
+ * stored as [FlagPolicy.INCOMPLETE] so the rescan pass checks it again.
  *
  * A failure on one item is [AnalysisRecords.recordFailures], not a clean
  * photo. It does not fail the batch. [CancellationException] is rethrown.
@@ -175,7 +176,11 @@ internal class DetectionBatchObserver(
                 results.upsert(scored.map { it.result })
                 for (outcome in scored) {
                     val categories = outcome.categories ?: continue
-                    results.replaceCategories(outcome.result.key, categories)
+                    if (outcome.complete) {
+                        results.replaceCategories(outcome.result.key, categories)
+                    } else if (categories.isNotEmpty()) {
+                        results.addCategories(outcome.result.key, categories)
+                    }
                 }
             }
         }
@@ -235,32 +240,28 @@ internal class DetectionBatchObserver(
             MediaType.Audio -> FlagDecision(ScanCategory.Audio, RULE_CONFIDENCE, FlagPolicy.AUDIO_RULE)
             MediaType.Image -> FlagPolicy.decide(checkNotNull(signals), nudity)
         }
-        val result = row(item, decision)
-        val categories = detectorCategories(signals, item.type)
-            ?.let { it + categoryRule.categorize(item.toRuleMetadata(facts)) }
-        return ItemOutcome.Scored(result, categories)
+        val complete = signals == null || allDetectorsAnswered(signals, item.type)
+        val result = row(item, if (complete) decision else decision.copy(modelVersion = FlagPolicy.INCOMPLETE))
+        val categories = detectorCategories(signals, item.type) +
+            categoryRule.categorize(item.toRuleMetadata(facts))
+        return ItemOutcome.Scored(result, categories, complete)
     }
 
     /**
      * Categories from the detectors and the media type. Music and OtherAudio
      * come from [categoryRule], not from here.
-     * A null set preserves the category rows when an image detector fails.
      */
-    private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory>? =
+    private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory> =
         when (type) {
-            MediaType.Video -> {
-                // Faces are not used for videos, so only these three must be present.
-                val video = checkNotNull(signals)
-                if (video.nsfw == null || video.labels == null || video.anime == null) null
-                else FlagPolicy.videoCategories(video, nudity)
-            }
+            MediaType.Video -> FlagPolicy.videoCategories(checkNotNull(signals), nudity)
             MediaType.Audio -> emptySet()
-            MediaType.Image -> {
-                val image = checkNotNull(signals)
-                if (image.nsfw == null || image.faces == null || image.labels == null || image.anime == null) null
-                else FlagPolicy.categories(image, nudity)
-            }
+            MediaType.Image -> FlagPolicy.categories(checkNotNull(signals), nudity)
         }
+
+    /** False when a detector that runs on every item of this type failed. Faces are not used for videos. */
+    private fun allDetectorsAnswered(signals: ImageSignals, type: MediaType): Boolean =
+        signals.nsfw != null && signals.labels != null && signals.anime != null &&
+            signals.alcoholGambling != null && (type == MediaType.Video || signals.faces != null)
 
     private fun row(item: MediaItem, decision: FlagDecision): ScanResult {
         return ScanResult(
@@ -275,7 +276,12 @@ internal class DetectionBatchObserver(
     }
 
     private sealed interface ItemOutcome {
-        data class Scored(val result: ScanResult, val categories: Set<MediaCategory>?) : ItemOutcome
+        /** Null [categories] leaves the stored lists alone. Not [complete] only adds to them. */
+        data class Scored(
+            val result: ScanResult,
+            val categories: Set<MediaCategory>?,
+            val complete: Boolean = true,
+        ) : ItemOutcome
         data class Failed(val failure: AnalysisFailure) : ItemOutcome
     }
 

@@ -15,6 +15,9 @@ import kotlinx.coroutines.withContext
 /** Rows asked from MediaStore per round trip. Tests pass a smaller number. */
 const val SCAN_BATCH_SIZE = 40
 
+/** Ids asked per round trip. Only the `_ID` column is read, so a page can be large. */
+private const val ID_PAGE_SIZE = 1_000
+
 /**
  * Stored on [com.useinoski.gallerycleanup.model.ScanRun.detail] when the phase
  * is [com.useinoski.gallerycleanup.model.ScanPhase.AccessRevoked]. The home
@@ -36,6 +39,12 @@ internal const val SCAN_FAILED_DETAIL = "The scan failed before it finished."
  *
  * Nothing here deletes a file or opens a socket. [observer] is the only
  * extension point, and the production binding is [ScanBatchObserver.NONE].
+ *
+ * A generation number says which files changed. It does not move when the
+ * user lets the app see more files (Allow all after a selection, a larger
+ * selection, the audio opt-in). So every pass, including one whose library
+ * did not change, ends by comparing the visible ids with the stored ones:
+ * see [reconcile].
  *
  * Access is re-read before every batch. A grant that disappears stops the
  * pass, leaves the checkpoint, and records [ScanPhase.AccessRevoked].
@@ -63,7 +72,11 @@ class LibraryScanner(
                 return
             }
             val bounds = passBounds(stamp, prior, checkpoint)
+            val granted = MediaType.entries.filter { type -> access.allows(type) }
+            val board = linkedMapOf<MediaType, TypeProgress>()
+            granted.forEach { type -> board[type] = TypeProgress(type, scanned = 0, total = 0) }
             if (bounds == null) {
+                if (!reconcile(granted, stamp.storedGeneration(), prior, board)) return
                 store.saveRun(
                     ScanRun(
                         phase = ScanPhase.Completed,
@@ -75,12 +88,9 @@ class LibraryScanner(
                 )
                 return
             }
-            val granted = MediaType.entries.filter { type -> access.allows(type) }
-            val board = linkedMapOf<MediaType, TypeProgress>()
-            granted.forEach { type -> board[type] = TypeProgress(type, scanned = 0, total = 0) }
             save(prior, board, ScanPhase.Running, null)
             if (!walk(granted, bounds, checkpoint, prior, board)) return
-            if (!reconcile(granted, prior, board)) return
+            if (!reconcile(granted, bounds.generationModifiedAtMost, prior, board)) return
             finish(stamp, bounds, board)
         } catch (cancelled: CancellationException) {
             // A cancelled coroutine cannot suspend, and saving the phase is a
@@ -107,7 +117,7 @@ class LibraryScanner(
 
     /**
      * Null means the volume has not changed since the last completed pass,
-     * so there is nothing to page.
+     * so there are no changed rows to page.
      */
     private fun passBounds(
         stamp: VolumeStamp,
@@ -226,10 +236,17 @@ class LibraryScanner(
         }
     }
 
+    /**
+     * Compares the ids MediaStore returns now with the stored ones. Stored
+     * ids it no longer returns are marked removed. Ids that are not stored
+     * are files the generation filter skipped, because they were not visible
+     * to the app when they last changed; [catchUp] scans those.
+     */
     private suspend fun reconcile(
         granted: List<MediaType>,
+        generationModifiedAtMost: Long,
         prior: ScanRun,
-        board: Map<MediaType, TypeProgress>,
+        board: MutableMap<MediaType, TypeProgress>,
     ): Boolean {
         for (type in granted) {
             coroutineContext.ensureActive()
@@ -237,14 +254,59 @@ class LibraryScanner(
             val live = HashSet<Long>()
             var afterId: Long? = null
             while (true) {
-                val page = repository.pageIds(IdPageRequest(type = type, afterId = afterId, limit = batchSize))
+                val page = repository.pageIds(IdPageRequest(type = type, afterId = afterId, limit = ID_PAGE_SIZE))
                 if (page.ids.isEmpty()) break
                 live += page.ids
                 if (!page.hasMore) break
                 afterId = page.ids.last()
             }
-            val missing = store.presentKeys(type).filter { key -> key.id !in live }
+            val stored = store.presentKeys(type)
+            val missing = stored.filter { key -> key.id !in live }
             if (missing.isNotEmpty()) store.markRemoved(missing)
+            stored.forEach { key -> live -= key.id }
+            if (!catchUp(type, live.sortedDescending(), generationModifiedAtMost, granted, prior, board)) return false
+        }
+        return true
+    }
+
+    /**
+     * Scans [ids], one batch at a time. No checkpoint is needed: each batch
+     * is stored, so after a stop the next [reconcile] finds only the rest.
+     * Files changed after [generationModifiedAtMost] are left to the next
+     * pass, which pages them as changed rows.
+     */
+    private suspend fun catchUp(
+        type: MediaType,
+        ids: List<Long>,
+        generationModifiedAtMost: Long,
+        granted: List<MediaType>,
+        prior: ScanRun,
+        board: MutableMap<MediaType, TypeProgress>,
+    ): Boolean {
+        if (ids.isEmpty()) return true
+        val walked = board.getValue(type)
+        val total = walked.total + ids.size
+        var scanned = walked.scanned
+        board[type] = TypeProgress(type, scanned = scanned, total = total)
+        save(prior, board, ScanPhase.Running, null)
+        for (chunk in ids.chunked(batchSize)) {
+            coroutineContext.ensureActive()
+            if (!guard(granted, prior, board)) return false
+            val items = repository.scanPage(
+                ScanPageRequest(
+                    type = type,
+                    limit = chunk.size,
+                    generationModifiedAtMost = generationModifiedAtMost,
+                    onlyIds = chunk,
+                ),
+            ).rows.map { row -> row.item }
+            if (items.isNotEmpty()) {
+                observer.onBatch(items)
+                store.upsertBatch(items)
+            }
+            scanned += chunk.size
+            board[type] = TypeProgress(type, scanned = scanned, total = total)
+            save(prior, board, ScanPhase.Running, null)
         }
         return true
     }

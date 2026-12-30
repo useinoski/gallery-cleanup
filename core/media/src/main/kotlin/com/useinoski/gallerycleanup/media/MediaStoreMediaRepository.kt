@@ -92,7 +92,7 @@ private fun StoreQuery.toBundle(): Bundle = Bundle().apply {
 private fun ContentResolver.count(spec: StoreQuery): Int {
     return query(spec.collectionUri(), arrayOf(MediaStore.MediaColumns._ID), spec.toBundle(), null)
         ?.use { cursor -> cursor.count }
-        ?: 0
+        ?: noCursor()
 }
 
 private fun ContentResolver.load(spec: StoreQuery): List<MediaItem> {
@@ -119,7 +119,7 @@ private fun ContentResolver.load(spec: StoreQuery): List<MediaItem> {
         }
         return items
     }
-    return emptyList()
+    noCursor()
 }
 
 private fun ContentResolver.loadScan(spec: StoreQuery): List<ScannedRow> {
@@ -152,7 +152,7 @@ private fun ContentResolver.loadScan(spec: StoreQuery): List<ScannedRow> {
         }
         return rows
     }
-    return emptyList()
+    noCursor()
 }
 
 private fun ContentResolver.loadIds(spec: StoreQuery): List<Long> {
@@ -165,5 +165,12 @@ private fun ContentResolver.loadIds(spec: StoreQuery): List<Long> {
             }
             ids
         }
-        ?: emptyList()
+        ?: noCursor()
 }
+
+/**
+ * A null cursor means MediaStore did not answer, for example because its
+ * process died. It does not mean the library is empty. Reading it as empty
+ * would make the scan mark every stored item removed.
+ */
+private fun noCursor(): Nothing = throw IllegalStateException("MediaStore returned no cursor.")

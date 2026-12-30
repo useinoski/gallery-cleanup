@@ -98,6 +98,15 @@ class ItemCategoryDaoTest {
     }
 
     @Test
+    fun addCategoriesKeepsTheRowsAlreadyStored() = runBlocking {
+        val key = MediaKey(MediaType.Image, 6)
+        store.replaceCategories(key, setOf(MediaCategory.Sensitive))
+        store.addCategories(key, setOf(MediaCategory.Sensitive, MediaCategory.People))
+        store.addCategories(key, emptySet())
+        assertEquals(setOf("sensitive", "people"), rawCategoryIds(6, MediaType.Image))
+    }
+
+    @Test
     fun emptyReplaceDeletesCategoryRowsAndLeavesTheScanResult() = runBlocking {
         store.upsert(
             listOf(

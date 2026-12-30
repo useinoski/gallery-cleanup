@@ -32,7 +32,7 @@ class AccessRevokedScanTest {
         val observer = DetectionBatchObserver(analysis, parallelism = 1) { item ->
             seen += item.id
             if (item.id in blocked) throw SecurityException("media access was removed")
-            ImageSignals()
+            cleanSignals()
         }
         val rescan = PendingRescan(
             records = analysis,

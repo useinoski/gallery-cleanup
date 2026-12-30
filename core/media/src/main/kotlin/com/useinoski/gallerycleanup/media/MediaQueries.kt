@@ -75,6 +75,7 @@ internal fun scanSelection(
     generationModifiedAfter: Long?,
     generationModifiedAtMost: Long,
     after: ScanCursor?,
+    onlyIds: List<Long>? = null,
 ): String {
     val parts = mutableListOf(NOT_PENDING)
     if (generationModifiedAtMost != NO_GENERATION_CAP) {
@@ -86,6 +87,9 @@ internal fun scanSelection(
     if (after != null) {
         parts += "($COL_DATE_MODIFIED < ${after.dateModified} OR " +
             "($COL_DATE_MODIFIED = ${after.dateModified} AND $COL_ID < ${after.id}))"
+    }
+    if (onlyIds != null) {
+        parts += "$COL_ID IN (${onlyIds.joinToString(separator = ",")})"
     }
     return parts.joinToString(separator = " AND ")
 }
@@ -112,6 +116,7 @@ internal fun scanPageQuery(request: ScanPageRequest): StoreQuery {
             generationModifiedAfter = request.generationModifiedAfter,
             generationModifiedAtMost = request.generationModifiedAtMost,
             after = request.after,
+            onlyIds = request.onlyIds,
         ),
         sortOrder = MODIFIED_NEWEST_FIRST,
         limit = request.limit + 1,

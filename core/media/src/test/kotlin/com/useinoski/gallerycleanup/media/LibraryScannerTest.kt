@@ -141,7 +141,8 @@ class LibraryScannerTest {
         library.countCalls = 0
         scanner(library, store, imagesOnly(), stamp).scan()
         assertTrue(library.scanRequests.isEmpty())
-        assertTrue(library.idRequests.isEmpty())
+        // Ids are still compared, to notice files the user made visible since.
+        assertEquals(1, library.idRequests.size)
         assertEquals(1, library.countCalls)
         assertEquals(ScanPhase.Completed, store.readRun().phase)
         assertEquals(1, store.readRun().byType.single().scanned)
@@ -240,6 +241,70 @@ class LibraryScannerTest {
         assertTrue(store.presentKeys(MediaType.Audio).isEmpty())
     }
 
+    @Test
+    fun audioTurnedOnAfterACompletedScanIsScanned() = runTest {
+        val library = MemoryLibrary(listOf(row(MediaType.Image, 1, 10, 1), row(MediaType.Audio, 5, 9, 1)))
+        val store = InMemoryScanStore()
+        scanner(library, store, imagesOnly(), stamp(1)).scan()
+        scanner(library, store, ReadableMedia(images = true, videos = false, audio = true), stamp(1)).scan()
+        assertEquals(listOf(5L), store.presentKeys(MediaType.Audio).map { it.id })
+    }
+
+    @Test
+    fun photosAllowedAfterAPartialScanAreScanned() = runTest {
+        val old = row(MediaType.Image, 2, 9, 1)
+        val library = MemoryLibrary(listOf(row(MediaType.Image, 1, 10, 1)))
+        val store = InMemoryScanStore()
+        scanner(library, store, imagesOnly(), stamp(5)).scan()
+        library.items += old // same file, same generation, only now visible to the app
+        scanner(library, store, imagesOnly(), stamp(5)).scan()
+        assertEquals(setOf(1L, 2L), store.presentKeys(MediaType.Image).map { it.id }.toSet())
+    }
+
+    @Test
+    fun onlyTheNewlyVisiblePhotosAreOpenedAndAStopContinuesWithTheRest() = runTest {
+        val library = MemoryLibrary(listOf(row(MediaType.Image, 1, 10, 1)))
+        val store = InMemoryScanStore()
+        scanner(library, store, imagesOnly(), stamp(5)).scan()
+        (2L..5L).forEach { id -> library.items += row(MediaType.Image, id, 9, 1) }
+        val opened = mutableListOf<Long>()
+        val stopped = runCatching {
+            scanner(library, store, imagesOnly(), stamp(5), batchSize = 2, observer = { batch ->
+                if (opened.isNotEmpty()) throw CancellationException("stopped")
+                opened += batch.map { it.id }
+            }).scan()
+        }
+        assertTrue(stopped.isFailure)
+        assertEquals(ScanPhase.Cancelled, store.readRun().phase)
+        scanner(library, store, imagesOnly(), stamp(5), batchSize = 2, observer = { batch ->
+            opened += batch.map { it.id }
+        }).scan()
+        assertEquals(listOf(5L, 4L, 3L, 2L), opened)
+        assertEquals(ScanPhase.Completed, store.readRun().phase)
+        assertEquals(5, store.readRun().byType.single().scanned)
+    }
+
+    @Test
+    fun aPhotoLeftOutOfTheSelectionLeavesTheListsWithoutALibraryChange() = runTest {
+        val library = MemoryLibrary(listOf(row(MediaType.Image, 1, 10, 1), row(MediaType.Image, 2, 9, 1)))
+        val store = InMemoryScanStore()
+        scanner(library, store, imagesOnly(), stamp(5)).scan()
+        library.items.removeAll { row -> row.item.id == 2L }
+        scanner(library, store, imagesOnly(), stamp(5)).scan()
+        assertEquals(listOf(1L), store.presentKeys(MediaType.Image).map { it.id })
+    }
+
+    @Test
+    fun photosAllowedLaterAreScannedEvenAfterANewPhoto() = runTest {
+        val library = MemoryLibrary(listOf(row(MediaType.Image, 1, 10, 1)))
+        val store = InMemoryScanStore()
+        scanner(library, store, imagesOnly(), stamp(5)).scan()
+        library.items += row(MediaType.Image, 2, 9, 1)
+        library.items += row(MediaType.Image, 3, 20, 6)
+        scanner(library, store, imagesOnly(), stamp(6)).scan()
+        assertEquals(setOf(1L, 2L, 3L), store.presentKeys(MediaType.Image).map { it.id }.toSet())
+    }
+
     private fun imagesOnly() = ReadableMedia(images = true, videos = false, audio = false)
 
     private fun stamp(generation: Long, version: String = "v1") = VolumeStamp(
@@ -305,6 +370,7 @@ private class MemoryLibrary(
         scanRequests += request
         val matched = items
             .filter { row -> row.item.type == request.type }
+            .filter { row -> request.onlyIds?.contains(row.item.id) ?: true }
             .filter { row ->
                 matchesGeneration(row.generationModified, request.generationModifiedAfter, request.generationModifiedAtMost)
             }

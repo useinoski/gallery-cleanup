@@ -142,7 +142,7 @@ class DetectionBatchObserverTest {
         var calls = 0
         val observer = observer {
             calls += 1
-            ImageSignals()
+            cleanSignals()
         }
         observer.onBatch(listOf(image, image))
         assertEquals(1, calls)
@@ -251,7 +251,7 @@ class DetectionBatchObserverTest {
         mimeType = if (type == MediaType.Image) "image/jpeg" else null,
     )
 
-    private fun peopleSignals(count: Float) = ImageSignals(
+    private fun peopleSignals(count: Float) = cleanSignals().copy(
         faces = DetectionResult(
             scores = mapOf(FaceScanVersion.FACE_COUNT to count),
             detectorId = "mlkit-face-count",
@@ -259,7 +259,7 @@ class DetectionBatchObserverTest {
         ),
     )
 
-    private fun nuditySignals(score: Float) = ImageSignals(
+    private fun nuditySignals(score: Float) = cleanSignals().copy(
         nsfw = DetectionResult(
             scores = mapOf("NSFW" to score),
             detectorId = "marqo-nsfw-384",

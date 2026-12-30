@@ -2,6 +2,7 @@ package com.useinoski.gallerycleanup.data
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.TypeConverters
@@ -31,6 +32,10 @@ abstract class ItemCategoryDao {
 
     @Insert
     abstract suspend fun insertAll(rows: List<ItemCategoryEntity>)
+
+    /** Inserts the rows that are not stored yet and leaves the others alone. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    abstract suspend fun insertMissing(rows: List<ItemCategoryEntity>)
 
     @Query(
         """

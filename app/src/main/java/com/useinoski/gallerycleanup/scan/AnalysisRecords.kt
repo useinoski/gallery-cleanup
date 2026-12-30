@@ -23,6 +23,9 @@ internal interface AnalysisRecords {
 
     suspend fun replaceCategories(key: MediaKey, categories: Set<MediaCategory>)
 
+    /** Adds to the stored lists and drops none. For an item only some detectors scored. */
+    suspend fun addCategories(key: MediaKey, categories: Set<MediaCategory>)
+
     suspend fun recordFailures(failures: List<AnalysisFailure>)
 
     suspend fun keysNeedingRescan(currentModelVersions: Collection<String>): List<MediaKey>

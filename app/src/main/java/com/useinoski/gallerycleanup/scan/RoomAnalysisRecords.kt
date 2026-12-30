@@ -26,6 +26,10 @@ internal class RoomAnalysisRecords(
         store.replaceCategories(key, categories)
     }
 
+    override suspend fun addCategories(key: MediaKey, categories: Set<MediaCategory>) {
+        store.addCategories(key, categories)
+    }
+
     override suspend fun recordFailures(failures: List<AnalysisFailure>) {
         store.recordFailures(failures)
     }

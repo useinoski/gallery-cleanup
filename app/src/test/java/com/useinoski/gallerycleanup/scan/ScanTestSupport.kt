@@ -9,7 +9,9 @@ import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.detection.DetectionResult
 import com.useinoski.gallerycleanup.detection.MediaDetector
 import com.useinoski.gallerycleanup.detection.anime.AnimeStyleDetector
+import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingDetector
 import com.useinoski.gallerycleanup.detection.face.FaceScanVersion
+import com.useinoski.gallerycleanup.detection.nsfw.MarqoNsfwDetector
 import com.useinoski.gallerycleanup.media.IdPage
 import com.useinoski.gallerycleanup.media.IdPageRequest
 import com.useinoski.gallerycleanup.media.LibraryScanner
@@ -52,7 +54,32 @@ internal fun testItem(
     mimeType = if (type == MediaType.Image) "image/jpeg" else null,
 )
 
-internal fun peopleSignals(count: Float = 2f) = ImageSignals(
+/** Every detector answered and found nothing. A missing one makes the row [FlagPolicy.INCOMPLETE]. */
+internal fun cleanSignals() = ImageSignals(
+    nsfw = DetectionResult(
+        scores = mapOf(MarqoNsfwDetector.LABEL_NSFW to 0.05f),
+        detectorId = "marqo-nsfw-384",
+        modelVersion = "marqo-v1",
+    ),
+    faces = DetectionResult(
+        scores = mapOf(FaceScanVersion.FACE_COUNT to 0f),
+        detectorId = "mlkit-face-count",
+        modelVersion = "face-v2",
+    ),
+    labels = DetectionResult(
+        scores = emptyMap(),
+        detectorId = "mlkit-image-labels-v1",
+        modelVersion = "labels-v1",
+    ),
+    alcoholGambling = DetectionResult(
+        scores = mapOf(AlcoholGamblingDetector.ALCOHOL to 0f, AlcoholGamblingDetector.GAMBLING to 0f),
+        detectorId = "alcohol-gambling",
+        modelVersion = "alcohol-gambling-v1",
+    ),
+    anime = animeResult(0.01f),
+)
+
+internal fun peopleSignals(count: Float = 2f) = cleanSignals().copy(
     faces = DetectionResult(
         scores = mapOf(FaceScanVersion.FACE_COUNT to count),
         detectorId = "mlkit-face-count",
@@ -129,6 +156,10 @@ internal class FakeAnalysisRecords : AnalysisRecords {
         categoryReplacements += key to replacement
     }
 
+    override suspend fun addCategories(key: MediaKey, categories: Set<MediaCategory>) {
+        categoriesByKey[key] = categoriesByKey[key].orEmpty() + categories
+    }
+
     override suspend fun recordFailures(failures: List<AnalysisFailure>) {
         if (failures.isEmpty()) return
         failureBatches += failures
@@ -183,6 +214,7 @@ internal class ScanMemoryLibrary(
         val matched = items
             .asSequence()
             .filter { row -> row.item.type == request.type }
+            .filter { row -> request.onlyIds?.contains(row.item.id) ?: true }
             .filter { row ->
                 matchesGeneration(
                     row.generationModified,

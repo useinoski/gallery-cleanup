@@ -272,6 +272,12 @@ internal object FlagPolicy {
      * never current, so the first scan with videos on scores it.
      */
     const val VIDEO_SKIPPED = "video-skipped|v1"
+    /**
+     * At least one detector failed on this item. The scores that did arrive
+     * are stored and listed, but this version is never current, so the
+     * rescan pass checks the item again until every detector has answered.
+     */
+    const val INCOMPLETE = "incomplete|v1"
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
     const val AUDIO_RULE = "audio-manual-review|v2"
