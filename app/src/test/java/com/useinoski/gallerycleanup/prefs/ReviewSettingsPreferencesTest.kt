@@ -105,6 +105,15 @@ class ReviewSettingsPreferencesTest {
     }
 
     @Test
+    fun deniedPermissionsSurviveANewInstanceAndCanBeCleared() {
+        assertEquals(emptySet<String>(), GalleryPreferences(shared).deniedPermissions())
+        GalleryPreferences(shared).setDeniedPermissions(setOf("a", "b"))
+        assertEquals(setOf("a", "b"), GalleryPreferences(shared).deniedPermissions())
+        GalleryPreferences(shared).setDeniedPermissions(emptySet())
+        assertEquals(emptySet<String>(), GalleryPreferences(shared).deniedPermissions())
+    }
+
+    @Test
     fun aFullRescanRequestSurvivesARestartUntilCleared() {
         assertEquals(FullRescanState.None, GalleryPreferences(shared).fullRescanState())
         GalleryPreferences(shared).setFullRescanState(FullRescanState.Requested)

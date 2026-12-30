@@ -37,26 +37,29 @@ object ApiLevel {
  * Turns the grants the system reports into [LibraryAccess].
  *
  * The two function arguments are the Kotlin form of a Java `Predicate<String>`:
- * one method, no class of its own. Callers pass `asks::wasAsked`.
+ * one method, no class of its own. Callers pass `denials::wasDenied`.
  *
- * "Never asked" and "permanently denied" both make
- * `shouldShowRequestPermissionRationale` return false. [wasAsked] separates
- * them. It records that a dialog was shown. It does not record the grant.
- * The grant is the [granted] set, re-read from the system on every call.
+ * "Never asked", "closed with Back" and "permanently denied" all make
+ * `shouldShowRequestPermissionRationale` return false. Only for the last one
+ * does the system refuse to show the dialog again. [wasDenied] separates it:
+ * it records that the user has said no, see [PermissionDenials]. That a dialog
+ * was shown is not enough, because the user may have closed it unanswered.
+ * It does not record the grant. The grant is the [granted] set, re-read from
+ * the system on every call.
  */
 object PermissionStatusResolver {
     fun resolve(
         sdkInt: Int,
         granted: Set<String>,
         shouldShowRationale: (String) -> Boolean,
-        wasAsked: (String) -> Boolean,
+        wasDenied: (String) -> Boolean,
     ): LibraryAccess {
         if (sdkInt < ApiLevel.TIRAMISU) {
             val storage = level(
                 permission = MediaPermissions.READ_EXTERNAL_STORAGE,
                 granted = granted,
                 shouldShowRationale = shouldShowRationale,
-                wasAsked = wasAsked,
+                wasDenied = wasDenied,
             )
             return LibraryAccess(images = storage, videos = storage, audio = storage)
         }
@@ -66,20 +69,20 @@ object PermissionStatusResolver {
                 fullPermission = MediaPermissions.READ_MEDIA_IMAGES,
                 granted = granted,
                 shouldShowRationale = shouldShowRationale,
-                wasAsked = wasAsked,
+                wasDenied = wasDenied,
             ),
             videos = visual(
                 sdkInt = sdkInt,
                 fullPermission = MediaPermissions.READ_MEDIA_VIDEO,
                 granted = granted,
                 shouldShowRationale = shouldShowRationale,
-                wasAsked = wasAsked,
+                wasDenied = wasDenied,
             ),
             audio = level(
                 permission = MediaPermissions.READ_MEDIA_AUDIO,
                 granted = granted,
                 shouldShowRationale = shouldShowRationale,
-                wasAsked = wasAsked,
+                wasDenied = wasDenied,
             ),
         )
     }
@@ -89,7 +92,7 @@ object PermissionStatusResolver {
         fullPermission: String,
         granted: Set<String>,
         shouldShowRationale: (String) -> Boolean,
-        wasAsked: (String) -> Boolean,
+        wasDenied: (String) -> Boolean,
     ): PermissionState {
         if (fullPermission in granted) return PermissionState.Full
         // Checked before "denied". A partial grant leaves the full permission
@@ -101,18 +104,18 @@ object PermissionStatusResolver {
         ) {
             return PermissionState.Partial
         }
-        return level(fullPermission, granted, shouldShowRationale, wasAsked)
+        return level(fullPermission, granted, shouldShowRationale, wasDenied)
     }
 
     private fun level(
         permission: String,
         granted: Set<String>,
         shouldShowRationale: (String) -> Boolean,
-        wasAsked: (String) -> Boolean,
+        wasDenied: (String) -> Boolean,
     ): PermissionState {
         if (permission in granted) return PermissionState.Full
-        if (!wasAsked(permission)) return PermissionState.Denied
+        // The system still offers the dialog after one "Don't allow".
         if (shouldShowRationale(permission)) return PermissionState.Denied
-        return PermissionState.PermanentlyDenied
+        return if (wasDenied(permission)) PermissionState.PermanentlyDenied else PermissionState.Denied
     }
 }
