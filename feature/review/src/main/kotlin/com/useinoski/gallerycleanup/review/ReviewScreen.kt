@@ -6,12 +6,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Button
@@ -39,10 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.useinoski.gallerycleanup.model.MediaType
 
 /**
  * The grid. [thumbnails] and [sdkInt] have defaults at the route; tests pass
@@ -82,6 +87,7 @@ internal fun ReviewScreen(
     onDismissKeepNotice: () -> Unit = {},
     initialOneAtATime: Boolean = false,
     onKeepOne: (ReviewItem) -> Unit = {},
+    audioDetails: AudioDetailsLoader = AudioDetailsLoader { null },
 ) {
     // One photo at a time instead of the grid. Saved, so rotation keeps the
     // mode. In this mode the selection is the pile of items picked to clear;
@@ -111,6 +117,23 @@ internal fun ReviewScreen(
             ReviewUiState.Empty -> stringResource(R.string.review_title_count, name, 0)
             is ReviewUiState.Items -> stringResource(R.string.review_title_count, name, state.items.size)
         }
+    }
+    // A phone on its side is too low for a card between two bars: the buttons
+    // go beside the card instead of under it.
+    val besideCard = with(LocalConfiguration.current) {
+        screenWidthDp > screenHeightDp && screenHeightDp < LOW_SCREEN_DP
+    }
+    val cardActions: @Composable (Modifier) -> Unit = { modifier ->
+        CardActions(
+            current = current,
+            pileSize = selectedKeys.size,
+            enabled = actionsEnabled,
+            onKeep = { current?.let(onKeepOne) },
+            onClear = { current?.let(onStartSelection) },
+            onSkip = { current?.let { item -> skipped = skipped + item.stableKey } },
+            onClearNow = onTrash,
+            modifier = modifier,
+        )
     }
     val snackbarHostState = remember { SnackbarHostState() }
     KeepSnackbar(keepNotice, snackbarHostState, onUndoKeep, onDismissKeepNotice)
@@ -170,17 +193,7 @@ internal fun ReviewScreen(
             }
         },
         bottomBar = {
-            if (cardMode) {
-                CardActions(
-                    current = current,
-                    pileSize = selectedKeys.size,
-                    enabled = actionsEnabled,
-                    onKeep = { current?.let(onKeepOne) },
-                    onClear = { current?.let(onStartSelection) },
-                    onSkip = { current?.let { item -> skipped = skipped + item.stableKey } },
-                    onClearNow = onTrash,
-                )
-            }
+            if (cardMode && !besideCard) cardActions(Modifier.navigationBarsPadding())
         },
     ) { padding ->
         when (state) {
@@ -212,6 +225,8 @@ internal fun ReviewScreen(
                     total = listed.size,
                     pileSize = selectedKeys.size,
                     loader = thumbnails,
+                    audioDetails = audioDetails,
+                    sideActions = if (besideCard) cardActions else null,
                     sdkInt = sdkInt,
                     enabled = actionsEnabled,
                     onSwipeKeep = { current?.let(onKeepOne) },
@@ -225,8 +240,23 @@ internal fun ReviewScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(items = state.items, key = { item -> item.stableKey }) { item ->
+                items(
+                    items = state.items,
+                    key = { item -> item.stableKey },
+                    span = { item -> GridItemSpan(if (item.mediaType == MediaType.Audio) maxLineSpan else 1) },
+                ) { item ->
                     val selected = item.stableKey in selectedKeys
+                    if (item.mediaType == MediaType.Audio) {
+                        AudioRow(
+                            item = item,
+                            selected = selected,
+                            selectionMode = selecting,
+                            loader = audioDetails,
+                            onToggleSelection = { onToggleSelection(item) },
+                            onStartSelection = { onStartSelection(item) },
+                        )
+                        return@items
+                    }
                     ReviewThumbnail(
                         item = item,
                         revealed = item.stableKey in revealed && !selected,
@@ -258,9 +288,10 @@ private fun SelectionActions(
     onTrash: () -> Unit,
     enabled: Boolean,
 ) {
-    Row(
+    // Two pairs, so a large font moves Trash and Keep to a second line
+    // together instead of pushing Keep off the screen.
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         val onWater = MaterialTheme.colorScheme.onTertiary
@@ -268,13 +299,15 @@ private fun SelectionActions(
             contentColor = onWater,
             disabledContentColor = onWater.copy(alpha = 0.5f),
         )
-        TextButton(onClick = onSelectAll, colors = textColors) {
-            Text(stringResource(R.string.review_select_all))
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onSelectAll, colors = textColors) {
+                Text(stringResource(R.string.review_select_all))
+            }
             TextButton(onClick = onClearSelection, colors = textColors) {
                 Text(stringResource(R.string.review_clear))
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onTrash, enabled = enabled, colors = textColors) {
                 Text(stringResource(R.string.review_trash))
             }
@@ -329,3 +362,6 @@ private fun KeepSnackbar(
         if (result == SnackbarResult.ActionPerformed) onUndoKeep() else onDismissKeepNotice()
     }
 }
+
+/** Below this height (a phone in landscape) the card buttons go beside the card. */
+private const val LOW_SCREEN_DP = 480

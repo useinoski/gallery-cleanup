@@ -1,7 +1,10 @@
 package com.useinoski.gallerycleanup.media
 
 import android.provider.MediaStore
+import com.useinoski.gallerycleanup.media.category.MusicOrVoiceNoteRule
+import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaItem
+import com.useinoski.gallerycleanup.model.MediaItemMetadata
 import com.useinoski.gallerycleanup.model.MediaType
 
 /**
@@ -34,14 +37,7 @@ internal data class StoreQuery(
     val limit: Int? = null,
 )
 
-internal fun countQuery(type: MediaType, music: Boolean?): StoreQuery {
-    val selection = when (music) {
-        null -> NOT_PENDING
-        true -> "$NOT_PENDING AND $COL_MUSIC != 0"
-        false -> "$NOT_PENDING AND $COL_MUSIC = 0"
-    }
-    return StoreQuery(type = type, selection = selection)
-}
+internal fun countQuery(type: MediaType): StoreQuery = StoreQuery(type = type, selection = NOT_PENDING)
 
 /** Asks the store for one extra row so the caller can tell whether another page exists. */
 internal fun pageQuery(request: MediaPageRequest): StoreQuery {
@@ -54,15 +50,23 @@ internal fun pageQuery(request: MediaPageRequest): StoreQuery {
     )
 }
 
+/**
+ * Audio is split with [MusicOrVoiceNoteRule], the rule that fills the Music
+ * and voice note lists. IS_MUSIC alone is not enough: MediaStore sets it on
+ * WhatsApp voice notes, so Home and the lists would show different numbers.
+ */
 internal fun assembleCounts(
     readable: ReadableMedia,
     fetch: (StoreQuery) -> Int,
+    fetchAudio: (StoreQuery) -> List<MediaItemMetadata>,
 ): MediaCounts {
+    val audio = if (readable.audio) fetchAudio(countQuery(MediaType.Audio)) else null
+    val music = audio?.count { item -> MediaCategory.Music in MusicOrVoiceNoteRule.categorize(item) }
     return MediaCounts(
-        images = if (readable.images) fetch(countQuery(MediaType.Image, music = null)) else null,
-        videos = if (readable.videos) fetch(countQuery(MediaType.Video, music = null)) else null,
-        music = if (readable.audio) fetch(countQuery(MediaType.Audio, music = true)) else null,
-        otherAudio = if (readable.audio) fetch(countQuery(MediaType.Audio, music = false)) else null,
+        images = if (readable.images) fetch(countQuery(MediaType.Image)) else null,
+        videos = if (readable.videos) fetch(countQuery(MediaType.Video)) else null,
+        music = music,
+        otherAudio = if (audio != null && music != null) audio.size - music else null,
     )
 }
 

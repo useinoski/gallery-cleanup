@@ -181,11 +181,15 @@ private fun ReviewRouteBody(
     val loader = remember(appContext) {
         ContentResolverThumbnailLoader(appContext.contentResolver)
     }
+    val audioLoader = remember(appContext) {
+        ContentResolverAudioDetailsLoader(appContext.contentResolver)
+    }
     ReviewScreen(
         category = reviewCategory,
         state = state,
         onBack = onLeave,
         thumbnails = loader,
+        audioDetails = audioLoader,
         selectedKeys = selectedKeys,
         onStartSelection = viewModel::startSelection,
         onToggleSelection = viewModel::toggleSelection,
