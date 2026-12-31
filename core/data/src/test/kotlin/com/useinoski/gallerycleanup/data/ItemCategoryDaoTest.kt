@@ -411,6 +411,35 @@ class ItemCategoryDaoTest {
         assertEquals(1, counts.getValue(MediaCategory.Videos))
     }
 
+    @Test
+    fun keptItemsFromEveryListAreListedOnceAndMarkedWhenAnyListIsBlurred() = runBlocking {
+        val removed = media(4)
+        store.upsertBatch(listOf(media(1), media(2), media(3), removed))
+        store.upsert((1L..6L).map { id -> sample(id = id, scannedAtEpochMillis = id) })
+        val lists = mapOf(
+            1L to setOf(MediaCategory.People, MediaCategory.Immodest),
+            2L to setOf(MediaCategory.People, MediaCategory.Anime),
+            4L to setOf(MediaCategory.Sensitive),
+            5L to setOf(MediaCategory.People),
+            6L to setOf(MediaCategory.Sensitive),
+        )
+        lists.forEach { (id, found) -> store.replaceCategories(MediaKey(MediaType.Image, id), found) }
+        val kept = listOf(1L, 2L, 3L, 4L).map { id -> MediaKey(MediaType.Image, id) }
+        store.markKept(kept)
+        store.markTrashed(listOf(MediaKey(MediaType.Image, 6)))
+        store.markRemoved(listOf(MediaKey(MediaType.Image, 4)))
+
+        assertEquals(
+            listOf(3L to false, 2L to false, 1L to true),
+            store.observeKept().first().map { row -> row.result.mediaStoreId to row.sensitive },
+        )
+        assertEquals(3, store.observeKeptCount().first())
+
+        store.markPending(kept)
+        assertEquals(emptyList<KeptResult>(), store.observeKept().first())
+        assertEquals(0, store.observeKeptCount().first())
+    }
+
     private suspend fun pendingIds(category: MediaCategory): List<Long> {
         return categories.observePending(
             category = category,

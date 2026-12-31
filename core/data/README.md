@@ -66,6 +66,8 @@ store.markKept(keys)
 store.markTrashed(keys)   // hide while the system dialog is up
 store.remove(keys)        // only after createTrashRequest succeeds
 store.markPending(keys)   // the user cancelled the dialog
+store.observeKept()       // Flow, kept files once each, with a flag when one of their lists is blurred
+store.observeKeptCount()  // Flow, how many files that is
 store.resetReviewed()     // settings: kept rows become pending again
 
 // Decode or the detector threw. Not an Unflagged photo.

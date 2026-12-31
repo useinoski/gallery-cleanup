@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.data
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -115,7 +116,23 @@ abstract class ItemCategoryDao {
         status: ReviewStatus,
         failedOutcome: AnalysisOutcome,
     ): Flow<List<MediaCategoryCountRow>>
+
+    /** Every row with [status] that is still in the library, and whether it is in one of [sensitive]. */
+    @Query(OBSERVE_WITH_SENSITIVITY_SQL)
+    abstract fun observeWithSensitivity(
+        status: ReviewStatus,
+        sensitive: List<MediaCategory>,
+    ): Flow<List<SensitivityRow>>
+
+    @Query(OBSERVE_STATUS_COUNT_SQL)
+    abstract fun observeStatusCount(status: ReviewStatus): Flow<Int>
 }
+
+/** A review row, and whether the file is in a blurred list. */
+data class SensitivityRow(
+    @Embedded val row: ScanResultEntity,
+    val sensitive: Boolean,
+)
 
 data class MediaCategoryCountRow(val categoryId: String, val count: Int)
 
@@ -172,3 +189,25 @@ private const val OBSERVE_PENDING_COUNTS_SQL = """
             AND item_category.category_id NOT IN ($HIDDEN_CATEGORY_IDS_SQL)
         GROUP BY item_category.category_id
         """
+
+private const val STATUS_AND_PRESENT_SQL = """
+    LEFT JOIN media_item
+        ON media_item.type = scan_results.media_type
+        AND media_item.media_id = scan_results.media_store_id
+    WHERE scan_results.review_status = :status
+        AND (media_item.media_id IS NULL OR media_item.removed = 0)
+"""
+
+private const val OBSERVE_WITH_SENSITIVITY_SQL = """
+    SELECT scan_results.*, EXISTS(
+        SELECT 1 FROM item_category
+        WHERE item_category.media_store_id = scan_results.media_store_id
+            AND item_category.media_type = scan_results.media_type
+            AND item_category.category_id IN (:sensitive)
+    ) AS sensitive
+    FROM scan_results
+    $STATUS_AND_PRESENT_SQL
+    ORDER BY scan_results.scanned_at_epoch_millis DESC, scan_results.media_store_id DESC
+"""
+
+private const val OBSERVE_STATUS_COUNT_SQL = "SELECT COUNT(*) FROM scan_results $STATUS_AND_PRESENT_SQL"

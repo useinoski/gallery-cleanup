@@ -312,6 +312,20 @@ class RoomScanResultStore internal constructor(
         }
     }
 
+    /**
+     * Every kept item that is still in the library, from all lists, newest
+     * scan first. Emits again when a decision, a list, or the library changes.
+     */
+    fun observeKept(): Flow<List<KeptResult>> {
+        return itemCategories.observeWithSensitivity(
+            status = ReviewStatus.Kept,
+            sensitive = MediaCategory.entries.filter { category -> category.sensitive },
+        ).map { rows -> rows.map { row -> KeptResult(row.row.toResult(), row.sensitive) } }
+    }
+
+    /** The size of [observeKept], without reading the rows. */
+    fun observeKeptCount(): Flow<Int> = itemCategories.observeStatusCount(ReviewStatus.Kept)
+
     /** Marks these items kept. Keys that are not in the table are ignored. */
     suspend fun markKept(keys: Collection<MediaKey>) {
         updateStatus(keys, ReviewStatus.Kept)
