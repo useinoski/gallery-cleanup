@@ -55,4 +55,14 @@ data class HomeTileCounts(
 
     /** The sum over [tiles]. */
     fun totalIn(tiles: Collection<MediaCategory>): Int = tiles.sumOf { tile -> pending.getValue(tile) }
+
+    /**
+     * The list to offer after [current]: the next one in [tiles] with items to
+     * clear, starting again at the top after the last. Null when none is left.
+     */
+    fun nextToClear(current: MediaCategory, tiles: List<MediaCategory>): MediaCategory? {
+        val lists = tiles.toClear()
+        val at = lists.indexOf(current)
+        return (lists.drop(at + 1) + lists.take(at.coerceAtLeast(0))).firstOrNull { tile -> this[tile] > 0 }
+    }
 }

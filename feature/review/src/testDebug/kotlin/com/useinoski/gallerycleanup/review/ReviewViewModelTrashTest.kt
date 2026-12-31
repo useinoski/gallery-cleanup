@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -68,6 +69,7 @@ class ReviewViewModelTrashTest {
 
         assertEquals(listOf(listOf(key(1), key(3))), decisions.trashed)
         assertTrue(vm.selection.value.isEmpty())
+        assertEquals(Visit(removed = setOf(key(1), key(3))), vm.visit.value)
     }
 
     @Test
@@ -83,6 +85,7 @@ class ReviewViewModelTrashTest {
 
         assertTrue(decisions.trashed.isEmpty())
         assertEquals(setOf("Image:1", "Image:3"), vm.selection.value)
+        assertEquals(Visit(), vm.visit.value)
     }
 
     @Test
@@ -245,7 +248,7 @@ class ReviewViewModelTrashTest {
         saved["review.selectedKeys"] = ArrayList(current + remaining)
         return ReviewViewModel(
             category = MediaCategory.Sensitive.toReviewCategory(),
-            pending = pending,
+            states = pending.map { rows -> rows.toReviewUiState(MediaCategory.Sensitive.toReviewCategory()) },
             decisions = decisions,
             trashRequests = TrashRequestFactory { realSender() },
             savedState = saved,
@@ -260,7 +263,7 @@ class ReviewViewModelTrashTest {
         factory: TrashRequestFactory<IntentSender> = TrashRequestFactory { realSender() },
     ) = ReviewViewModel(
         category = MediaCategory.Sensitive.toReviewCategory(),
-        pending = MutableStateFlow(list),
+        states = MutableStateFlow(list.toReviewUiState(MediaCategory.Sensitive.toReviewCategory())),
         decisions = decisions,
         trashRequests = factory,
         uriExists = exists,

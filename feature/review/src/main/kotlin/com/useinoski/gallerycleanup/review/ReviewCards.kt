@@ -74,9 +74,10 @@ internal const val CARD_TAG = "review-card"
 /**
  * One photo, large. Drag it right to keep, left to put it on the pile to
  * clear. A short drag springs back, and so does a decision that was not
- * saved or a swipe while [enabled] is false. A sensitive photo stays blurred until
- * it is tapped, the same rule as a grid cell, and is blurred again on the
- * next card.
+ * saved or a swipe while [enabled] is false. The whole photo is shown, never
+ * cut off, and a tap opens the full view ([onOpen]). A sensitive photo stays
+ * blurred until it is tapped, the same rule as a grid cell, and is blurred
+ * again on the next card.
  *
  * [sideActions] puts the buttons beside the card, for a phone in landscape.
  * Null means the caller shows them in the bottom bar.
@@ -97,12 +98,14 @@ internal fun OneAtATime(
     enabled: Boolean,
     onSwipeKeep: () -> Unit,
     onSwipeClear: () -> Unit,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     sideActions: (@Composable (Modifier) -> Unit)? = null,
+    nextList: @Composable () -> Unit = {},
 ) {
     val card: @Composable (Modifier) -> Unit = { cardModifier ->
         if (current == null) {
-            DoneMessage(pileSize, skippedCount, cardModifier)
+            DoneMessage(pileSize, skippedCount, nextList, cardModifier)
         } else {
             SwipeCard(
                 item = current,
@@ -113,11 +116,9 @@ internal fun OneAtATime(
                 onTogglePlay = onTogglePlay,
                 sdkInt = sdkInt,
                 enabled = enabled,
-                // Beside the buttons the card is wide and low. Cropping would
-                // leave a strip of a portrait photo.
-                contentScale = if (sideActions == null) ContentScale.Crop else ContentScale.Fit,
                 onSwipeKeep = onSwipeKeep,
                 onSwipeClear = onSwipeClear,
+                onOpen = onOpen,
                 modifier = cardModifier,
             )
         }
@@ -176,7 +177,12 @@ private fun CardHint(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DoneMessage(pileSize: Int, skippedCount: Int, modifier: Modifier) {
+private fun DoneMessage(
+    pileSize: Int,
+    skippedCount: Int,
+    nextList: @Composable () -> Unit,
+    modifier: Modifier,
+) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -209,6 +215,8 @@ private fun DoneMessage(pileSize: Int, skippedCount: Int, modifier: Modifier) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
             )
+        } else {
+            nextList()
         }
     }
 }
@@ -223,9 +231,9 @@ private fun SwipeCard(
     onTogglePlay: (String) -> Unit,
     sdkInt: Int,
     enabled: Boolean,
-    contentScale: ContentScale,
     onSwipeKeep: () -> Unit,
     onSwipeClear: () -> Unit,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Keyed by item: a new card starts centred, loaded fresh, and hidden again.
@@ -252,9 +260,12 @@ private fun SwipeCard(
     )
     val description = when {
         item.mediaType == MediaType.Audio -> audio?.name ?: stringResource(R.string.review_card_audio)
-        privacy == ThumbnailPrivacy.Clear -> stringResource(R.string.review_photo)
-        else -> stringResource(R.string.review_hidden_photo)
+        privacy != ThumbnailPrivacy.Clear -> stringResource(R.string.review_hidden_photo)
+        loadFinished && bitmap == null -> stringResource(R.string.review_photo_unavailable)
+        item.mediaType == MediaType.Video -> stringResource(R.string.review_video)
+        else -> stringResource(R.string.review_photo)
     }
+    val hidden = item.sensitive && !revealed
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -269,12 +280,12 @@ private fun SwipeCard(
                 contentDescription = description
             }
             .then(
-                if (item.sensitive) {
-                    Modifier.clickable(
-                        onClickLabel = stringResource(if (revealed) R.string.review_hide else R.string.review_show),
-                    ) { revealed = !revealed }
-                } else {
+                if (item.mediaType == MediaType.Audio) {
                     Modifier
+                } else {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(if (hidden) R.string.review_show else R.string.review_open),
+                    ) { if (hidden) revealed = true else onOpen() }
                 },
             )
             .pointerInput(item.stableKey) {
@@ -312,46 +323,51 @@ private fun SwipeCard(
                 failed = playback.failed == item.contentUri,
                 onTogglePlay = { onTogglePlay(item.contentUri) },
             )
-            sharp != null && privacy == ThumbnailPrivacy.Clear -> CardImage(sharp, contentScale, Modifier.fillMaxSize())
-            sharp != null && privacy == ThumbnailPrivacy.Blurred -> CardImage(sharp, contentScale, Modifier.fillMaxSize().privacyBlur())
+            sharp != null && privacy == ThumbnailPrivacy.Clear -> CardImage(sharp, Modifier.fillMaxSize())
+            sharp != null && privacy == ThumbnailPrivacy.Blurred -> CardImage(sharp, Modifier.fillMaxSize().privacyBlur())
             sharp != null && privacy == ThumbnailPrivacy.Obscured -> {
                 val blocked = remember(sharp) { pixelate(sharp) }
-                CardImage(blocked, contentScale, Modifier.fillMaxSize())
+                CardImage(blocked, Modifier.fillMaxSize())
             }
             loadFinished -> Icon(
                 painter = painterResource(
-                    if (item.sensitive) R.drawable.ic_review_hidden else R.drawable.ic_review_broken,
+                    if (hidden) R.drawable.ic_review_hidden else R.drawable.ic_review_broken,
                 ),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp),
             )
         }
-        if (item.playsVideo) {
+        // Never over a blurred picture: the video would show what the blur hides.
+        if (item.mediaType == MediaType.Video && privacy == ThumbnailPrivacy.Clear) {
             VideoPlayback(item, playback, videoOutput, buttonSize = 64.dp, Alignment.BottomCenter) {
                 onTogglePlay(item.contentUri)
             }
         }
-        if (item.sensitive && !revealed && sharp != null) {
-            Text(
-                text = stringResource(R.string.review_card_tap_to_see),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onTertiary,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
+        if (hidden && item.mediaType != MediaType.Audio && sharp != null) TapToSee()
     }
 }
 
+/** On a blurred photo. A tap anywhere on the photo shows it. */
 @Composable
-private fun CardImage(bitmap: Bitmap, contentScale: ContentScale, modifier: Modifier) {
+internal fun TapToSee() {
+    Text(
+        text = stringResource(R.string.review_card_tap_to_see),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onTertiary,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun CardImage(bitmap: Bitmap, modifier: Modifier) {
     Image(
         bitmap = bitmap.asImageBitmap(),
         contentDescription = null,
-        contentScale = contentScale,
+        contentScale = ContentScale.Fit,
         modifier = modifier,
     )
 }
@@ -373,7 +389,6 @@ private fun AudioCard(
         if (art != null) {
             CardImage(
                 art,
-                ContentScale.Fit,
                 Modifier.weight(1f, fill = false).sizeIn(maxWidth = 200.dp, maxHeight = 200.dp),
             )
         }
@@ -389,9 +404,10 @@ private fun AudioCard(
 }
 
 /**
- * The buttons of one-at-a-time mode: Clear and Keep for the card on screen, Skip,
- * and once something is on the pile, one button that sends the whole pile
- * to the system trash (the system asks before anything moves).
+ * The buttons of one-at-a-time mode and the full view: Clear and Keep for the
+ * photo on screen, Skip (null in the full view, where a swipe does that), and
+ * once something is on the pile, one button that sends the whole pile to the
+ * system trash (the system asks before anything moves).
  */
 @Composable
 internal fun CardActions(
@@ -400,9 +416,10 @@ internal fun CardActions(
     enabled: Boolean,
     onKeep: () -> Unit,
     onClear: () -> Unit,
-    onSkip: () -> Unit,
+    onSkip: (() -> Unit)?,
     onClearNow: () -> Unit,
     modifier: Modifier = Modifier,
+    keepLabel: Int = R.string.review_card_keep,
 ) {
     Column(
         modifier = modifier
@@ -425,11 +442,15 @@ internal fun CardActions(
                     shape = CircleShape,
                     modifier = Modifier.weight(1f).height(52.dp),
                 ) {
-                    Text(stringResource(R.string.review_card_keep))
+                    Text(stringResource(keepLabel))
                 }
             }
-            TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.review_card_skip))
+            if (onSkip != null) {
+                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.review_card_skip))
+                }
+            } else if (pileSize > 0) {
+                Spacer(Modifier.height(10.dp))
             }
         }
         if (pileSize > 0) {
@@ -449,8 +470,8 @@ internal fun CardActions(
     }
 }
 
-private const val CARD_SIZE_PX = 1080
+internal const val CARD_SIZE_PX = 1080
 private const val SWIPE_THRESHOLD = 120
 private const val SPRING_BACK_DELAY_MILLIS = 400L
 private const val CARD_TILT = 40f
-private const val SIDE_WIDTH = 280
+internal const val SIDE_WIDTH = 280

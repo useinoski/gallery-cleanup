@@ -41,6 +41,8 @@ data class AppUiState(
     val scan: ScanProgress = ScanProgress.from(ScanRun.IDLE),
     val scanWorkActive: Boolean = false,
     val flaggedCounts: HomeTileCounts = emptyHomeTileCounts(),
+    /** Items on the Kept page. */
+    val keptCount: Int = 0,
     val hiddenCategories: Set<MediaCategory> = emptySet(),
     val nudityStrictness: NudityStrictness = NudityStrictness.DEFAULT,
     /** The stored lists still use another strictness. The next scan rescores photos. */
@@ -80,6 +82,7 @@ class HomeViewModel(
     private val flaggedCounts: Flow<HomeTileCounts> = flowOf(emptyHomeTileCounts()),
     private val settings: ReviewSettingsStore = MemoryReviewSettings(),
     private val videoScanStore: VideoScanStore = MemoryVideoScanStore(),
+    private val keptCount: Flow<Int> = flowOf(0),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -117,6 +120,11 @@ class HomeViewModel(
         viewModelScope.launch {
             flaggedCounts.collect { counts ->
                 _state.update { current -> current.copy(flaggedCounts = counts) }
+            }
+        }
+        viewModelScope.launch {
+            keptCount.collect { count ->
+                _state.update { current -> current.copy(keptCount = count) }
             }
         }
         // No scan is enqueued here. A Running row with no work is the upgrade

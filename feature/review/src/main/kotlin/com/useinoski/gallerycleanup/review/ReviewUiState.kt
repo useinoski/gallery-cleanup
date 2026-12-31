@@ -1,6 +1,7 @@
 package com.useinoski.gallerycleanup.review
 
 import com.useinoski.gallerycleanup.data.AnalysisOutcome
+import com.useinoski.gallerycleanup.data.KeptResult
 import com.useinoski.gallerycleanup.data.ReviewStatus
 import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.model.MediaType
@@ -36,9 +37,9 @@ internal data class ReviewItem(
     val id: Long,
     val mediaType: MediaType,
     val contentUri: String,
-    /** [ReviewCategory.sensitive]. Plain and selected cells both read this. */
+    /** Starts blurred: [ReviewCategory.sensitive], or [KeptResult.sensitive] on the kept page. */
     val sensitive: Boolean,
-    /** A video with a play button on its picture. False for audio, which always has one. */
+    /** A video with a play button in the grid. False for audio, which always has one. */
     val playsVideo: Boolean = false,
 )
 
@@ -68,6 +69,19 @@ internal val ReviewItem.checkTag: String
  */
 internal fun List<ScanResult>.toReviewUiState(category: ReviewCategory): ReviewUiState {
     val items = mapNotNull { result -> result.toReviewItemOrNull(category) }
+    return if (items.isEmpty()) ReviewUiState.Empty else ReviewUiState.Items(items)
+}
+
+/** The page of kept items. The query already returns only kept rows. */
+internal fun List<KeptResult>.toKeptUiState(): ReviewUiState {
+    val items = map { kept ->
+        ReviewItem(
+            id = kept.result.mediaStoreId,
+            mediaType = kept.result.mediaType,
+            contentUri = kept.result.contentUri,
+            sensitive = kept.sensitive,
+        )
+    }
     return if (items.isEmpty()) ReviewUiState.Empty else ReviewUiState.Items(items)
 }
 

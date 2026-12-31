@@ -93,6 +93,8 @@ fun HomeScreen(
     onVideoScanningChange: (Boolean) -> Unit = {},
     onStartClearing: (MediaCategory) -> Unit = onOpenReview,
     now: () -> Long = SystemClock::uptimeMillis,
+    keptCount: Int = 0,
+    onOpenKept: () -> Unit = {},
 ) {
     val visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories }
     val tilesToClear = visibleTiles.toClear()
@@ -141,6 +143,7 @@ fun HomeScreen(
             if (scan.phase != ScanPhase.Idle || flaggedCounts.totalIn(visibleTiles) > 0) {
                 CategoryRows(flaggedCounts, visibleTiles) { category -> guard.tap { onOpenReview(category) } }
             }
+            if (keptCount > 0) KeptRow(keptCount) { guard.tap(onOpenKept) }
             if (firstToClear != null && !running) {
                 Spacer(Modifier.height(16.dp))
                 Button(
@@ -477,6 +480,35 @@ private fun CategoryRows(
                 }
             }
         }
+    }
+}
+
+/** Opens the page of kept items. No bar: these are decided, not waiting. */
+@Composable
+private fun KeptRow(count: Int, onOpen: () -> Unit) {
+    val label = stringResource(R.string.home_kept)
+    val summary = stringResource(R.string.flagged_count, label, count)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = stringResource(R.string.review_open, label), role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = summary }
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = NumberFormat.getIntegerInstance().format(count),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

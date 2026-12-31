@@ -16,13 +16,29 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  * all read this one flag, so no screen code switches on a category.
  *
  * [playsVideos] puts a play button on videos. Only Music does: a video is in
- * that list for its sound, which its thumbnail does not show.
+ * that list for its sound, which its thumbnail does not show. In the other
+ * lists a video plays from the card or the full view, once it is not blurred.
+ *
+ * [kept] is the page of items the user kept. There Keep becomes Put back.
  */
 internal data class ReviewCategory(
     val key: String,
     val titleRes: Int,
     val sensitive: Boolean,
     val playsVideos: Boolean = false,
+    val kept: Boolean = false,
+)
+
+/** The button that takes an item out of the list without removing the file. */
+internal val ReviewCategory.keepLabel: Int
+    get() = if (kept) R.string.review_put_back else R.string.review_keep
+
+/** Blurring is decided per item here: kept items come from every list. */
+internal val keptCategory = ReviewCategory(
+    key = "kept",
+    titleRes = R.string.review_category_kept,
+    sensitive = false,
+    kept = true,
 )
 
 /**

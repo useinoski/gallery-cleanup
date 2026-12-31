@@ -248,6 +248,31 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun theNextListIsTheOneAfterThenFromTheTopAndNeverOtherAudio() {
+        val waiting = setOf(MediaCategory.Sensitive, MediaCategory.People, MediaCategory.OtherAudio)
+        val counts = HomeTileCounts(pending = homeTiles.associateWith { tile -> if (tile in waiting) 2 else 0 })
+        assertEquals(MediaCategory.People, counts.nextToClear(MediaCategory.Sensitive, homeTiles))
+        assertEquals(MediaCategory.Sensitive, counts.nextToClear(MediaCategory.People, homeTiles))
+        assertEquals(MediaCategory.Sensitive, counts.nextToClear(MediaCategory.OtherAudio, homeTiles))
+        val hidden = homeTiles - MediaCategory.People
+        assertNull(counts.nextToClear(MediaCategory.Sensitive, hidden))
+    }
+
+    @Test
+    fun theKeptCountFollowsTheStore() {
+        val kept = MutableStateFlow(0)
+        val viewModel = HomeViewModel(
+            FakeMediaRepository(),
+            MemoryOnboarding(true),
+            MemoryAudio(false),
+            FakeScans(),
+            keptCount = kept,
+        )
+        kept.value = 7
+        assertEquals(7, viewModel.state.value.keptCount)
+    }
+
+    @Test
     fun hidingAListRemovesItsTileAndKeepsTheSetting() {
         val settings = MemoryReviewSettings(hidden = setOf(MediaCategory.Experimental))
         val viewModel = HomeViewModel(

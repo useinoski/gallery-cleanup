@@ -22,12 +22,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.useinoski.gallerycleanup.data.RoomScanResultStore
 import com.useinoski.gallerycleanup.data.ScanCategory
-import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.data.roomScanResultStore
 import com.useinoski.gallerycleanup.model.MediaCategory
 import com.useinoski.gallerycleanup.model.MediaKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /**
  * Pending items in [category], newest scan first. The real entry point.
@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.Flow
  * [onBack] is the caller's job. The first back while something is selected
  * clears that selection. The next back calls [onBack].
  *
+ * [next] is the list to offer when this one is done, or null for none.
+ *
  * Entering this composable sets [WindowManager.LayoutParams.FLAG_SECURE] on
  * the host window and clears it on dispose, so Home stays screenshot-able.
  */
@@ -52,13 +54,38 @@ fun ReviewRoute(
     category: MediaCategory,
     onBack: () -> Unit,
     startOneAtATime: Boolean = false,
+    next: MediaCategory? = null,
+    onOpenNext: (MediaCategory) -> Unit = {},
 ) {
     val appContext = LocalContext.current.applicationContext
     val store = remember(appContext) { roomScanResultStore(appContext) }
     // observePending is cold. remember keeps one flow for this category so
     // recomposition does not start a second query. The ViewModel collects it.
-    val pending = remember(store, category) { store.observePending(category) }
-    ReviewRouteBody(category.toReviewCategory(), pending, store, onBack, startOneAtATime)
+    val reviewCategory = category.toReviewCategory()
+    val states = remember(store, category) {
+        store.observePending(category).map { rows -> rows.toReviewUiState(reviewCategory) }
+    }
+    ReviewRouteBody(
+        reviewCategory = reviewCategory,
+        states = states,
+        store = store,
+        onBack = onBack,
+        startOneAtATime = startOneAtATime,
+        next = next?.toReviewCategory(),
+        onOpenNext = { next?.let(onOpenNext) },
+    )
+}
+
+/**
+ * Everything the user kept, from all lists. Put back returns an item to its
+ * lists; Trash works as in a list. Items from a blurred list are blurred here.
+ */
+@Composable
+fun KeptRoute(onBack: () -> Unit) {
+    val appContext = LocalContext.current.applicationContext
+    val store = remember(appContext) { roomScanResultStore(appContext) }
+    val states = remember(store) { store.observeKept().map { rows -> rows.toKeptUiState() } }
+    ReviewRouteBody(keptCategory, states, store, onBack)
 }
 
 /**
@@ -87,9 +114,11 @@ fun ReviewRoute(
     }
     val appContext = LocalContext.current.applicationContext
     val store = remember(appContext) { roomScanResultStore(appContext) }
-    val pending = remember(store, category) { store.observePending(category) }
     val reviewCategory = remember(category) { category.legacyReviewCategory() }
-    ReviewRouteBody(reviewCategory, pending, store, onBack)
+    val states = remember(store, category) {
+        store.observePending(category).map { rows -> rows.toReviewUiState(reviewCategory) }
+    }
+    ReviewRouteBody(reviewCategory, states, store, onBack)
 }
 
 /**
@@ -116,14 +145,16 @@ private fun ScanCategory.legacyReviewCategory(): ReviewCategory = when (this) {
     else -> ReviewCategory("audio", R.string.review_category_audio, sensitive = false)
 }
 
-/** The screen both overloads share, so nothing is written twice. */
+/** The screen all routes share, so nothing is written twice. */
 @Composable
 private fun ReviewRouteBody(
     reviewCategory: ReviewCategory,
-    pending: Flow<List<ScanResult>>,
+    states: Flow<ReviewUiState>,
     store: RoomScanResultStore,
     onBack: () -> Unit,
     startOneAtATime: Boolean = false,
+    next: ReviewCategory? = null,
+    onOpenNext: () -> Unit = {},
 ) {
     SecureReviewWindow()
     val appContext = LocalContext.current.applicationContext
@@ -155,12 +186,13 @@ private fun ReviewRouteBody(
     }
     val viewModel: ReviewViewModel = viewModel(
         key = "review-${reviewCategory.key}",
-        factory = reviewViewModelFactory(reviewCategory, pending, decisions, trashRequests, uriExists),
+        factory = reviewViewModelFactory(reviewCategory, states, decisions, trashRequests, uriExists),
     )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val storedSelection by viewModel.selection.collectAsStateWithLifecycle()
     val notice by viewModel.keepNotice.collectAsStateWithLifecycle()
     val trashRunning by viewModel.trashRunning.collectAsStateWithLifecycle()
+    val visit by viewModel.visit.collectAsStateWithLifecycle()
     val trashLaunch by viewModel.trashLaunch.collectAsStateWithLifecycle()
     // The system dialog's result comes back here. Any code other than
     // RESULT_OK (cancel included) changes nothing.
@@ -176,11 +208,17 @@ private fun ReviewRouteBody(
     // The review screen is not its own activity. The system back gesture and
     // the on-screen Back button both call this. Selection is cleared first.
     val onLeave = {
-        if (!viewModel.consumeBack()) onBack()
+        if (!viewModel.consumeBack()) {
+            viewModel.endVisit()
+            onBack()
+        }
     }
     BackHandler(onBack = onLeave)
     val loader = remember(appContext) {
         ContentResolverThumbnailLoader(appContext.contentResolver)
+    }
+    val photoLoader = remember(appContext) {
+        ContentResolverPhotoLoader(appContext.contentResolver)
     }
     val audioLoader = remember(appContext) {
         ContentResolverAudioDetailsLoader(appContext.contentResolver)
@@ -213,6 +251,13 @@ private fun ReviewRouteBody(
         onDismissKeepNotice = viewModel::dismissKeepNotice,
         initialOneAtATime = startOneAtATime,
         onKeepOne = viewModel::keepOne,
+        photos = photoLoader,
+        visit = visit,
+        next = next,
+        onOpenNext = {
+            viewModel.endVisit()
+            onOpenNext()
+        },
     )
 }
 

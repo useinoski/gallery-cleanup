@@ -31,6 +31,7 @@ fun homeViewModelFactory(context: Context): ViewModelProvider.Factory {
                     scans = WorkManagerScanControls(appContext),
                     flaggedCounts = observeHomePendingCounts(store),
                     settings = preferences,
+                    keptCount = store.observeKeptCount(),
                 ) as T
             }
             error("Unknown ViewModel: $modelClass")

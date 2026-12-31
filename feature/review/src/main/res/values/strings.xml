@@ -7,6 +7,8 @@
     <string name="review_photo">Photo</string>
     <string name="review_photo_unavailable">Image unavailable</string>
     <string name="review_hidden_photo">Hidden photo</string>
+    <string name="review_video">Video</string>
+    <string name="review_open">Open full screen</string>
     <string name="review_show">Show this photo</string>
     <string name="review_hide">Hide this photo</string>
     <string name="review_select">Select</string>
@@ -21,6 +23,22 @@
     <string name="review_undo">Undo</string>
     <string name="review_keep_failed">Couldn\'t keep items. Try again.</string>
     <string name="review_undo_failed">Couldn\'t undo.</string>
+    <string name="review_put_back">Put back</string>
+    <string name="review_put_back_done">%1$,d put back</string>
+    <string name="review_put_back_failed">Couldn\'t put items back. Try again.</string>
+    <string name="review_kept_empty">Nothing here. Everything you keep shows up on this page.</string>
+    <string name="review_end_title">This list is done.</string>
+    <plurals name="review_end_removed">
+        <item quantity="one">You removed %1$,d item.</item>
+        <item quantity="other">You removed %1$,d items.</item>
+    </plurals>
+    <plurals name="review_end_kept">
+        <item quantity="one">You kept %1$,d item.</item>
+        <item quantity="other">You kept %1$,d items.</item>
+    </plurals>
+    <string name="review_end_trash">Removed items stay in your phone\'s trash for up to 30 days. Empty the trash to delete them for good now.</string>
+    <string name="review_end_last">That was the last list. Nothing else is waiting.</string>
+    <string name="review_end_next">Next list: %1$s</string>
 
     <string name="review_category_nudity">Nudity</string>
     <string name="review_category_suggestive">Suggestive</string>
@@ -36,6 +54,7 @@
     <string name="review_category_experimental">Experimental</string>
     <string name="review_category_anime">Anime</string>
     <string name="review_category_audio">Audio</string>
+    <string name="review_category_kept">Kept</string>
     <string name="review_category_unflagged">Unflagged</string>
     <string name="review_one_at_a_time">One at a time</string>
     <string name="review_show_grid">Show all</string>

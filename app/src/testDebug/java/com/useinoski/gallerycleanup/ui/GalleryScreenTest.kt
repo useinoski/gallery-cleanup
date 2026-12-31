@@ -498,12 +498,25 @@ class GalleryScreenTest {
         compose.onNodeWithContentDescription("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun keptItemsHaveTheirOwnRowOnlyWhenThereAreSome() {
+        var opened = 0
+        val kept = mutableStateOf(0)
+        showCounts(emptyMap(), keptCount = { kept.value }, onOpenKept = { opened += 1 })
+        compose.onAllNodesWithText("Items you kept").assertCountEquals(0)
+        compose.runOnIdle { kept.value = 1200 }
+        compose.onNodeWithContentDescription("Items you kept: 1,200").performScrollTo().performClick()
+        assertEquals(1, opened)
+    }
+
     /** Home with full photo and video access and [pending] items in the lists. */
     private fun showCounts(
         pending: Map<MediaCategory, Int>,
         phase: ScanPhase = ScanPhase.Completed,
         onOpenReview: (MediaCategory) -> Unit = {},
         onStartClearing: (MediaCategory) -> Unit = {},
+        keptCount: () -> Int = { 0 },
+        onOpenKept: () -> Unit = {},
     ) {
         compose.setContent {
             GalleryTheme {
@@ -531,6 +544,8 @@ class GalleryScreenTest {
                     flaggedCounts = HomeTileCounts(pending = homeTiles.associateWith { tile -> pending[tile] ?: 0 }),
                     onOpenReview = onOpenReview,
                     onStartClearing = onStartClearing,
+                    keptCount = keptCount(),
+                    onOpenKept = onOpenKept,
                 )
             }
         }
