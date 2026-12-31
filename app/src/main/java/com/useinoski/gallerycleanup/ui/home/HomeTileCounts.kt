@@ -25,12 +25,23 @@ internal val homeTiles: List<MediaCategory> = listOf(
 )
 
 /**
+ * Tiles that hold everything of a kind, not files a check flagged. Other
+ * audio is every file without music: voice notes, recordings, Quran. The
+ * user can open and clear the list, but Home does not count it as left to
+ * clear, and Start clearing does not open it.
+ */
+private val unflaggedTiles: Set<MediaCategory> = setOf(MediaCategory.OtherAudio)
+
+/** The tiles in this list that Home asks the user to clear, in the same order. */
+internal fun List<MediaCategory>.toClear(): List<MediaCategory> = filter { tile -> tile !in unflaggedTiles }
+
+/**
  * How many items are still waiting for a decision in each of [homeTiles].
  *
  * Every tile is present, including those with a count of zero. The counts
  * come from the same `item_category` rows the review list reads, so a tile
- * and the list it opens agree. [flagged] is the sum over the tiles; an item
- * in two lists (a video of a person) counts in both.
+ * and the list it opens agree. An item in two lists (a video with music)
+ * counts in both.
  */
 data class HomeTileCounts(
     val pending: Map<MediaCategory, Int>,
@@ -42,9 +53,6 @@ data class HomeTileCounts(
 
     operator fun get(category: MediaCategory): Int = pending.getValue(category)
 
-    val flagged: Int
-        get() = homeTiles.sumOf { tile -> pending.getValue(tile) }
-
-    /** The sum over [tiles] only, for when some lists are turned off. */
-    fun flaggedIn(tiles: Collection<MediaCategory>): Int = tiles.sumOf { tile -> pending.getValue(tile) }
+    /** The sum over [tiles]. */
+    fun totalIn(tiles: Collection<MediaCategory>): Int = tiles.sumOf { tile -> pending.getValue(tile) }
 }

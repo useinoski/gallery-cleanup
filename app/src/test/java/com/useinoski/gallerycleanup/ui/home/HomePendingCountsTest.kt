@@ -115,6 +115,6 @@ class HomePendingCountsTest {
             mediaCounts.filterKeys { it in categoriesWithoutTiles }.filterValues { it != 0 },
         )
         assertEquals(1, store.observePendingCounts().first()[ScanCategory.Screenshot])
-        assertEquals(expectedIds.values.sumOf { it.size }, tiles.flagged)
+        assertEquals(expectedIds.values.sumOf { it.size }, tiles.totalIn(homeTiles))
     }
 }

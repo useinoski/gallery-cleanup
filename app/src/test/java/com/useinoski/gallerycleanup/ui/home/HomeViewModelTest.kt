@@ -243,7 +243,8 @@ class HomeViewModelTest {
         assertEquals(1, viewModel.state.value.flaggedCounts[MediaCategory.Sensitive])
         assertEquals(3, viewModel.state.value.flaggedCounts[MediaCategory.Music])
         assertEquals(2, viewModel.state.value.flaggedCounts[MediaCategory.OtherAudio])
-        assertEquals(10, viewModel.state.value.flaggedCounts.flagged)
+        assertEquals(10, viewModel.state.value.flaggedCounts.totalIn(homeTiles))
+        assertEquals(8, viewModel.state.value.flaggedCounts.totalIn(homeTiles.toClear()))
     }
 
     @Test
