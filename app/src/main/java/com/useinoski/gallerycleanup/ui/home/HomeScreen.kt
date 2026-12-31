@@ -97,14 +97,13 @@ fun HomeScreen(
     onOpenKept: () -> Unit = {},
 ) {
     val visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories }
-    val tilesToClear = visibleTiles.toClear()
-    val left = flaggedCounts.totalIn(tilesToClear)
+    val left = flaggedCounts.totalIn(visibleTiles)
     val running = scanAppearsRunning(scan.phase, workActive)
     val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
     // Everything that moves when the scan starts or stops goes through the guard.
     val guard = remember { TapGuard(now) }
     SideEffect { guard.onLayout(running) }
-    val firstToClear = tilesToClear.firstOrNull { tile -> flaggedCounts[tile] > 0 }
+    val firstToClear = visibleTiles.firstOrNull { tile -> flaggedCounts[tile] > 0 }
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         WaterHeader(
             left = left,
@@ -140,7 +139,7 @@ fun HomeScreen(
                     Text(stringResource(R.string.try_again))
                 }
             }
-            if (scan.phase != ScanPhase.Idle || flaggedCounts.totalIn(visibleTiles) > 0) {
+            if (scan.phase != ScanPhase.Idle || left > 0) {
                 CategoryRows(flaggedCounts, visibleTiles) { category -> guard.tap { onOpenReview(category) } }
             }
             if (keptCount > 0) KeptRow(keptCount) { guard.tap(onOpenKept) }
@@ -211,10 +210,9 @@ fun HomeScreen(
 
 /**
  * The block of water at the top of Home. The big number is what is still
- * waiting in the lists that are turned on, without the lists that nothing
- * flagged ([toClear]). Each waiting item is drawn as a bubble (up to
- * [MAX_BUBBLES]), so the water calms down as the user clears items and is
- * still when nothing is left.
+ * waiting in the lists that are turned on. Each waiting item is drawn as a
+ * bubble (up to [MAX_BUBBLES]), so the water calms down as the user clears
+ * items and is still when nothing is left.
  *
  * Before the first scan there is nothing to count, so the header shows the
  * title instead of a zero.
@@ -600,7 +598,7 @@ internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.Men -> R.string.category_men
     MediaCategory.Videos -> R.string.label_videos
     MediaCategory.Music -> R.string.category_music
-    MediaCategory.OtherAudio -> R.string.category_other_audio
+    MediaCategory.OtherAudio,
     MediaCategory.Screenshots,
     MediaCategory.ChatImages,
     MediaCategory.OldItems,

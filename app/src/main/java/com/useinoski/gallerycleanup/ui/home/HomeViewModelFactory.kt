@@ -41,8 +41,7 @@ fun homeViewModelFactory(context: Context): ViewModelProvider.Factory {
 
 /**
  * Uses the same source as the review routes opened from Home: membership in
- * `item_category`. Every tile, Music and OtherAudio included, counts the
- * list that opens when it is tapped.
+ * `item_category`. Every tile counts the list that opens when it is tapped.
  */
 internal fun observeHomePendingCounts(store: RoomScanResultStore): Flow<HomeTileCounts> =
     store.observePendingMediaCategoryCounts().map { media ->

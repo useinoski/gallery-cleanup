@@ -56,8 +56,8 @@ internal fun MediaCategory.toReviewCategory(): ReviewCategory = ReviewCategory(
     playsVideos = this == MediaCategory.Music,
 )
 
-// Screenshots and ChatImages keep a title only because an old route can still
-// open them (an empty list). `when` over an enum with no `else` must cover every constant. Add a
+// The categories in hiddenFromReview keep a title only because a route can
+// still name them. `when` over an enum with no `else` must cover every constant. Add a
 // MediaCategory and this stops compiling until it has a title. Java's
 // switch statement does not check that.
 private fun MediaCategory.reviewTitleRes(): Int = when (this) {
@@ -80,9 +80,12 @@ private fun MediaCategory.reviewTitleRes(): Int = when (this) {
  * Screenshots and chat images are no longer lists of their own. The enum
  * constants stay (stored ids and old routes still name them), but they are
  * not offered as review lists. `:core:data` returns an empty list for both.
+ *
+ * Other audio is every audio file without music. Nothing flagged it, so it
+ * is not offered as a list either.
  */
 private val hiddenFromReview: Set<MediaCategory> =
-    setOf(MediaCategory.Screenshots, MediaCategory.ChatImages)
+    setOf(MediaCategory.Screenshots, MediaCategory.ChatImages, MediaCategory.OtherAudio)
 
 /**
  * Categories in the order a list screen should show them.

@@ -98,7 +98,6 @@ class HomePendingCountsTest {
             MediaCategory.Men to listOf(17L),
             MediaCategory.Videos to listOf(5L),
             MediaCategory.Music to listOf(7L),
-            MediaCategory.OtherAudio to listOf(13L, 12L),
         )
         assertEquals(expectedIds.keys.toList(), homeTiles)
         homeTiles.forEach { tile ->
@@ -110,8 +109,9 @@ class HomePendingCountsTest {
         val mediaCounts = store.observePendingMediaCategoryCounts().first()
         assertEquals(MediaCategory.entries.toSet(), mediaCounts.keys)
         val categoriesWithoutTiles = mediaCounts.keys - homeTiles.toSet()
+        // Audio without music is stored, but it is not flagged, so no tile shows it.
         assertEquals(
-            emptyMap<MediaCategory, Int>(),
+            mapOf(MediaCategory.OtherAudio to 2),
             mediaCounts.filterKeys { it in categoriesWithoutTiles }.filterValues { it != 0 },
         )
         assertEquals(1, store.observePendingCounts().first()[ScanCategory.Screenshot])

@@ -474,7 +474,7 @@ class ReviewViewModelTest {
 }
 
 class ReviewCategoryTest {
-    private val hidden = setOf(MediaCategory.Screenshots, MediaCategory.ChatImages)
+    private val hidden = setOf(MediaCategory.Screenshots, MediaCategory.ChatImages, MediaCategory.OtherAudio)
     private val blurred = setOf(MediaCategory.Sensitive, MediaCategory.Immodest)
 
     @Test
@@ -485,8 +485,7 @@ class ReviewCategoryTest {
     }
 
     @Test
-    fun screenshotsAndChatImagesAreNotReviewLists() {
-        assertEquals(setOf(MediaCategory.Screenshots, MediaCategory.ChatImages), hidden)
+    fun screenshotsChatImagesAndOtherAudioAreNotReviewLists() {
         hidden.forEach { assertFalse(it.name, it in reviewCategoryOrder) }
         // The old Home route still resolves to the MediaCategory path, not the
         // scan-bucket path. That list is empty because :core:data hides it.
