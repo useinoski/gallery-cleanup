@@ -212,7 +212,8 @@ object MusicMath {
      *   not make a whole video music.
      * - [MUSIC_SHARE]: share of windows whose Music score reached
      *   [WINDOW_MUSIC_CUTOFF] while Chant and Mantra stayed under
-     *   [WINDOW_CHANT_LIMIT]. This is what the scan decides on.
+     *   [WINDOW_CHANT_LIMIT], and where [head] hears instruments. Voices
+     *   alone are not music in this app. This is what the scan decides on.
      * - [INSTRUMENT]: the same second-highest rule, on each window's
      *   strongest instrument or genre class. Voice alone (recitation, a
      *   voice-only nasheed) keeps this low even when Music is high.
@@ -222,7 +223,7 @@ object MusicMath {
      *
      * No windows (a silent or soundless file) gives all zeros.
      */
-    fun summarize(windowScores: List<FloatArray>): Map<String, Float> {
+    fun summarize(windowScores: List<FloatArray>, head: MusicInstrumentHead): Map<String, Float> {
         if (windowScores.isEmpty()) {
             return mapOf(
                 MUSIC to 0f, MUSIC_SHARE to 0f, INSTRUMENT to 0f,
@@ -237,7 +238,11 @@ object MusicMath {
         windowScores.forEachIndexed { index, scores ->
             require(scores.size >= CLASS_COUNT) { "expected $CLASS_COUNT scores, got ${scores.size}" }
             music[index] = scores[MUSIC_CLASS]
-            if (scores[MUSIC_CLASS] >= WINDOW_MUSIC_CUTOFF && maxIn(scores, CHANT_CLASSES) < WINDOW_CHANT_LIMIT) {
+            if (
+                scores[MUSIC_CLASS] >= WINDOW_MUSIC_CUTOFF &&
+                maxIn(scores, CHANT_CLASSES) < WINDOW_CHANT_LIMIT &&
+                head.hearsInstruments(scores)
+            ) {
                 musicWindows++
             }
             instrument[index] = maxOf(maxIn(scores, INSTRUMENT_CLASSES), maxIn(scores, GENRE_CLASSES))
