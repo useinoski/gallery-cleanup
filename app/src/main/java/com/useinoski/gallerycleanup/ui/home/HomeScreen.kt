@@ -93,16 +93,17 @@ fun HomeScreen(
     onVideoScanningChange: (Boolean) -> Unit = {},
     onStartClearing: (MediaCategory) -> Unit = onOpenReview,
     now: () -> Long = SystemClock::uptimeMillis,
+    keptCount: Int = 0,
+    onOpenKept: () -> Unit = {},
 ) {
     val visibleTiles = homeTiles.filter { tile -> tile !in hiddenCategories }
-    val tilesToClear = visibleTiles.toClear()
-    val left = flaggedCounts.totalIn(tilesToClear)
+    val left = flaggedCounts.totalIn(visibleTiles)
     val running = scanAppearsRunning(scan.phase, workActive)
     val canScan = access.images.canRead || access.videos.canRead || (access.audio.canRead && audioScanningEnabled)
     // Everything that moves when the scan starts or stops goes through the guard.
     val guard = remember { TapGuard(now) }
     SideEffect { guard.onLayout(running) }
-    val firstToClear = tilesToClear.firstOrNull { tile -> flaggedCounts[tile] > 0 }
+    val firstToClear = visibleTiles.firstOrNull { tile -> flaggedCounts[tile] > 0 }
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         WaterHeader(
             left = left,
@@ -138,9 +139,10 @@ fun HomeScreen(
                     Text(stringResource(R.string.try_again))
                 }
             }
-            if (scan.phase != ScanPhase.Idle || flaggedCounts.totalIn(visibleTiles) > 0) {
+            if (scan.phase != ScanPhase.Idle || left > 0) {
                 CategoryRows(flaggedCounts, visibleTiles) { category -> guard.tap { onOpenReview(category) } }
             }
+            if (keptCount > 0) KeptRow(keptCount) { guard.tap(onOpenKept) }
             if (firstToClear != null && !running) {
                 Spacer(Modifier.height(16.dp))
                 Button(
@@ -208,10 +210,9 @@ fun HomeScreen(
 
 /**
  * The block of water at the top of Home. The big number is what is still
- * waiting in the lists that are turned on, without the lists that nothing
- * flagged ([toClear]). Each waiting item is drawn as a bubble (up to
- * [MAX_BUBBLES]), so the water calms down as the user clears items and is
- * still when nothing is left.
+ * waiting in the lists that are turned on. Each waiting item is drawn as a
+ * bubble (up to [MAX_BUBBLES]), so the water calms down as the user clears
+ * items and is still when nothing is left.
  *
  * Before the first scan there is nothing to count, so the header shows the
  * title instead of a zero.
@@ -480,6 +481,35 @@ private fun CategoryRows(
     }
 }
 
+/** Opens the page of kept items. No bar: these are decided, not waiting. */
+@Composable
+private fun KeptRow(count: Int, onOpen: () -> Unit) {
+    val label = stringResource(R.string.home_kept)
+    val summary = stringResource(R.string.flagged_count, label, count)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = stringResource(R.string.review_open, label), role = Role.Button, onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = summary }
+            .padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = NumberFormat.getIntegerInstance().format(count),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /**
  * Start or cancel a scan. [prominent] is true when there is nothing to clear,
  * so scanning is the main action; otherwise Start clearing is, and this is
@@ -568,7 +598,7 @@ internal fun categoryLabel(category: MediaCategory): Int = when (category) {
     MediaCategory.Men -> R.string.category_men
     MediaCategory.Videos -> R.string.label_videos
     MediaCategory.Music -> R.string.category_music
-    MediaCategory.OtherAudio -> R.string.category_other_audio
+    MediaCategory.OtherAudio,
     MediaCategory.Screenshots,
     MediaCategory.ChatImages,
     MediaCategory.OldItems,

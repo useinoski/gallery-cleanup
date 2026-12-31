@@ -234,7 +234,6 @@ class HomeViewModelTest {
                     MediaCategory.People -> 4
                     MediaCategory.Sensitive -> 1
                     MediaCategory.Music -> 3
-                    MediaCategory.OtherAudio -> 2
                     else -> 0
                 }
             },
@@ -242,9 +241,31 @@ class HomeViewModelTest {
         assertEquals(4, viewModel.state.value.flaggedCounts[MediaCategory.People])
         assertEquals(1, viewModel.state.value.flaggedCounts[MediaCategory.Sensitive])
         assertEquals(3, viewModel.state.value.flaggedCounts[MediaCategory.Music])
-        assertEquals(2, viewModel.state.value.flaggedCounts[MediaCategory.OtherAudio])
-        assertEquals(10, viewModel.state.value.flaggedCounts.totalIn(homeTiles))
-        assertEquals(8, viewModel.state.value.flaggedCounts.totalIn(homeTiles.toClear()))
+        assertEquals(8, viewModel.state.value.flaggedCounts.totalIn(homeTiles))
+    }
+
+    @Test
+    fun theNextListIsTheOneAfterThenFromTheTop() {
+        val waiting = setOf(MediaCategory.Sensitive, MediaCategory.People)
+        val counts = HomeTileCounts(pending = homeTiles.associateWith { tile -> if (tile in waiting) 2 else 0 })
+        assertEquals(MediaCategory.People, counts.nextToClear(MediaCategory.Sensitive, homeTiles))
+        assertEquals(MediaCategory.Sensitive, counts.nextToClear(MediaCategory.People, homeTiles))
+        val hidden = homeTiles - MediaCategory.People
+        assertNull(counts.nextToClear(MediaCategory.Sensitive, hidden))
+    }
+
+    @Test
+    fun theKeptCountFollowsTheStore() {
+        val kept = MutableStateFlow(0)
+        val viewModel = HomeViewModel(
+            FakeMediaRepository(),
+            MemoryOnboarding(true),
+            MemoryAudio(false),
+            FakeScans(),
+            keptCount = kept,
+        )
+        kept.value = 7
+        assertEquals(7, viewModel.state.value.keptCount)
     }
 
     @Test

@@ -16,13 +16,29 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  * all read this one flag, so no screen code switches on a category.
  *
  * [playsVideos] puts a play button on videos. Only Music does: a video is in
- * that list for its sound, which its thumbnail does not show.
+ * that list for its sound, which its thumbnail does not show. In the other
+ * lists a video plays from the card or the full view, once it is not blurred.
+ *
+ * [kept] is the page of items the user kept. There Keep becomes Put back.
  */
 internal data class ReviewCategory(
     val key: String,
     val titleRes: Int,
     val sensitive: Boolean,
     val playsVideos: Boolean = false,
+    val kept: Boolean = false,
+)
+
+/** The button that takes an item out of the list without removing the file. */
+internal val ReviewCategory.keepLabel: Int
+    get() = if (kept) R.string.review_put_back else R.string.review_keep
+
+/** Blurring is decided per item here: kept items come from every list. */
+internal val keptCategory = ReviewCategory(
+    key = "kept",
+    titleRes = R.string.review_category_kept,
+    sensitive = false,
+    kept = true,
 )
 
 /**
@@ -40,8 +56,8 @@ internal fun MediaCategory.toReviewCategory(): ReviewCategory = ReviewCategory(
     playsVideos = this == MediaCategory.Music,
 )
 
-// Screenshots and ChatImages keep a title only because an old route can still
-// open them (an empty list). `when` over an enum with no `else` must cover every constant. Add a
+// The categories in hiddenFromReview keep a title only because a route can
+// still name them. `when` over an enum with no `else` must cover every constant. Add a
 // MediaCategory and this stops compiling until it has a title. Java's
 // switch statement does not check that.
 private fun MediaCategory.reviewTitleRes(): Int = when (this) {
@@ -64,9 +80,12 @@ private fun MediaCategory.reviewTitleRes(): Int = when (this) {
  * Screenshots and chat images are no longer lists of their own. The enum
  * constants stay (stored ids and old routes still name them), but they are
  * not offered as review lists. `:core:data` returns an empty list for both.
+ *
+ * Other audio is every audio file without music. Nothing flagged it, so it
+ * is not offered as a list either.
  */
 private val hiddenFromReview: Set<MediaCategory> =
-    setOf(MediaCategory.Screenshots, MediaCategory.ChatImages)
+    setOf(MediaCategory.Screenshots, MediaCategory.ChatImages, MediaCategory.OtherAudio)
 
 /**
  * Categories in the order a list screen should show them.

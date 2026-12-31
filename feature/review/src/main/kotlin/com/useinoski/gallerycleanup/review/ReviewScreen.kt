@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +16,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,9 +57,14 @@ import com.useinoski.gallerycleanup.model.MediaType
  * Tap-to-reveal lives in this composable, not in the ViewModel. It is
  * `remember`, not `rememberSaveable`, so it is dropped when the user leaves
  * the screen. A revealed sensitive photo is hidden again on the next visit.
- * Rotation also drops it, which keeps a revealed photo from staying on screen.
+ * Rotation also drops it, which keeps a revealed photo from staying on screen,
+ * and so does closing the full view.
  * Selection is the opposite: the ViewModel stores it in a [androidx.lifecycle.SavedStateHandle],
  * which is the ViewModel form of `rememberSaveable`.
+ *
+ * A tap opens the full view: the grid and the card make way for one photo
+ * over the whole screen ([FullView]). It takes their place in this window and
+ * is not a dialog, so FLAG_SECURE covers it.
  *
  * A long-press starts selection. While [selectedKeys] is not empty, a tap
  * toggles the cell instead of revealing it. A selected Sensitive or Immodest
@@ -92,6 +98,10 @@ internal fun ReviewScreen(
     videoOutput: VideoOutput = NoVideoOutput,
     onTogglePlay: (String) -> Unit = {},
     onStopPlay: () -> Unit = {},
+    photos: ThumbnailLoader = thumbnails,
+    visit: Visit = Visit(),
+    next: ReviewCategory? = null,
+    onOpenNext: () -> Unit = {},
 ) {
     // One photo at a time instead of the grid. Saved, so rotation keeps the
     // mode. In this mode the selection is the pile of items picked to clear;
@@ -103,20 +113,54 @@ internal fun ReviewScreen(
     // category without this composable leaving the tree. Leaving the tree
     // drops it either way. The set is not saved.
     var revealed by remember(category.key) { mutableStateOf(emptySet<String>()) }
-    val selecting = selectedKeys.isNotEmpty() && !oneAtATime
     val name = stringResource(category.titleRes)
     val listed = (state as? ReviewUiState.Items)?.items.orEmpty()
-    val cardMode = oneAtATime && state is ReviewUiState.Items
+    // The photo the full view was opened on. Saved, so rotation stays there.
+    var openedKey by rememberSaveable(category.key) { mutableStateOf<String?>(null) }
+    // Items picked to clear leave the full view, like kept ones.
+    val viewable = listed.filter { item -> item.mediaType != MediaType.Audio && item.stableKey !in selectedKeys }
+    val viewing = openedKey != null && viewable.isNotEmpty()
+    val closeFullView = {
+        openedKey = null
+        revealed = emptySet()
+    }
+    // The last photo was decided on. Not while loading: the list is on its way.
+    LaunchedEffect(viewing, state) {
+        if (openedKey != null && !viewing && state != ReviewUiState.Loading) closeFullView()
+    }
+    val pager = if (viewing) {
+        val opened = viewable.indexOfFirst { item -> item.stableKey == openedKey }
+        rememberPagerState(initialPage = opened.coerceAtLeast(0)) { viewable.size }
+    } else {
+        null
+    }
+    val page = pager?.currentPage?.coerceIn(viewable.indices) ?: 0
+    val selecting = selectedKeys.isNotEmpty() && !oneAtATime && !viewing
+    val cardMode = oneAtATime && state is ReviewUiState.Items && !viewing
     // Only while a card is up. With nothing left there is no grid to return
     // to, so Back leaves the screen.
     BackHandler(enabled = cardMode) { oneAtATime = false }
-    val current = if (cardMode) nextCard(listed, selectedKeys, skipped) else null
-    // Only a file on screen may play: the current card, or any row of the
-    // grid. Skip, Keep, Clear, and leaving the card view all end here.
-    val playable = if (cardMode) listOfNotNull(current) else listed
+    BackHandler(enabled = viewing, onBack = closeFullView)
+    // The one item the buttons act on. Null in the grid.
+    val current = when {
+        viewing -> viewable[page]
+        cardMode -> nextCard(listed, selectedKeys, skipped)
+        else -> null
+    }
+    // Hoisted, so closing the full view returns to the same place in the grid.
+    val gridState = rememberLazyGridState()
+    // Only a file on screen may play: the current photo, or any row of the
+    // grid. Skip, Keep, Clear, a swipe, and leaving the view all end here.
+    val playable = when {
+        viewing -> listOfNotNull(current?.takeIf { item -> !item.sensitive || item.stableKey in revealed })
+        cardMode -> listOfNotNull(current)
+        else -> listed
+    }
     val playingGone = playback.playing != null && playable.none { item -> item.contentUri == playback.playing }
     LaunchedEffect(playingGone) { if (playingGone) onStopPlay() }
-    val title = if (cardMode) {
+    val title = if (viewing) {
+        stringResource(R.string.review_card_position, page + 1, viewable.size)
+    } else if (cardMode) {
         name
     } else if (selecting) {
         stringResource(R.string.review_selected, selectedKeys.size)
@@ -139,15 +183,21 @@ internal fun ReviewScreen(
             enabled = actionsEnabled,
             onKeep = { current?.let(onKeepOne) },
             onClear = { current?.let(onStartSelection) },
-            onSkip = { current?.let { item -> skipped = skipped + item.stableKey } },
+            onSkip = if (viewing) null else ({ current?.let { item -> skipped = skipped + item.stableKey } }),
             onClearNow = onTrash,
             modifier = modifier,
+            keepLabel = category.keepLabel,
         )
     }
+    val buttonsBelow = (cardMode || viewing) && !besideCard
+    // The snackbar stays until it is swiped away. So it takes its own room
+    // here and does not lie on the photo the user is deciding on, or on the
+    // button to the next list.
+    val snackbarInBar = buttonsBelow || state == ReviewUiState.Empty
     val snackbarHostState = remember { SnackbarHostState() }
     KeepSnackbar(keepNotice, snackbarHostState, onUndoKeep, onDismissKeepNotice)
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { if (!snackbarInBar) SnackbarHost(snackbarHostState) },
         topBar = {
             val onWater = MaterialTheme.colorScheme.onTertiary
             Column(
@@ -163,14 +213,16 @@ internal fun ReviewScreen(
                     },
                     navigationIcon = {
                         TextButton(
-                            onClick = { if (cardMode) oneAtATime = false else onBack() },
+                            onClick = {
+                                if (viewing) closeFullView() else if (cardMode) oneAtATime = false else onBack()
+                            },
                             colors = ButtonDefaults.textButtonColors(contentColor = onWater),
                         ) {
                             Text(stringResource(R.string.review_back))
                         }
                     },
                     actions = {
-                        if (state is ReviewUiState.Items && !selecting) {
+                        if (state is ReviewUiState.Items && !selecting && !viewing && !category.kept) {
                             TextButton(
                                 onClick = { oneAtATime = !oneAtATime },
                                 colors = ButtonDefaults.textButtonColors(contentColor = onWater),
@@ -197,12 +249,18 @@ internal fun ReviewScreen(
                         onKeep = onKeep,
                         onTrash = onTrash,
                         enabled = actionsEnabled,
+                        keepLabel = category.keepLabel,
                     )
                 }
             }
         },
         bottomBar = {
-            if (cardMode && !besideCard) cardActions(Modifier.navigationBarsPadding())
+            if (snackbarInBar) {
+                Column(Modifier.navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    SnackbarHost(snackbarHostState)
+                    if (buttonsBelow) cardActions(Modifier)
+                }
+            }
         },
     ) { padding ->
         when (state) {
@@ -217,17 +275,32 @@ internal fun ReviewScreen(
                     modifier = Modifier.padding(top = 16.dp),
                 )
             }
-            ReviewUiState.Empty -> Box(
+            ReviewUiState.Empty -> ListEnd(
+                category = category,
+                visit = visit,
+                next = next,
+                onOpenNext = onOpenNext,
                 modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.review_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            is ReviewUiState.Items -> if (pager != null) {
+                FullView(
+                    items = viewable,
+                    pager = pager,
+                    revealed = revealed,
+                    onToggleReveal = { item ->
+                        val key = item.stableKey
+                        revealed = if (key in revealed) revealed - key else revealed + key
+                    },
+                    thumbnails = thumbnails,
+                    photos = photos,
+                    playback = playback,
+                    videoOutput = videoOutput,
+                    onTogglePlay = onTogglePlay,
+                    sdkInt = sdkInt,
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    sideActions = if (besideCard) cardActions else null,
                 )
-            }
-            is ReviewUiState.Items -> if (cardMode) {
+            } else if (cardMode) {
                 OneAtATime(
                     current = current,
                     position = listed.size - listed.count { it.stableKey !in selectedKeys && it.stableKey !in skipped } + 1,
@@ -244,10 +317,19 @@ internal fun ReviewScreen(
                     enabled = actionsEnabled,
                     onSwipeKeep = { current?.let(onKeepOne) },
                     onSwipeClear = { current?.let(onStartSelection) },
+                    onOpen = {
+                        current?.let { item ->
+                            // The card was shown first, so it opens shown.
+                            revealed = setOf(item.stableKey)
+                            openedKey = item.stableKey
+                        }
+                    },
+                    nextList = { NextListButton(next, onOpenNext) },
                     modifier = Modifier.fillMaxSize().padding(padding),
                 )
             } else LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 108.dp),
+                state = gridState,
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -279,13 +361,8 @@ internal fun ReviewScreen(
                         selectionMode = selecting,
                         loader = thumbnails,
                         sdkInt = sdkInt,
-                        onToggleReveal = {
-                            revealed = if (item.stableKey in revealed) {
-                                revealed - item.stableKey
-                            } else {
-                                revealed + item.stableKey
-                            }
-                        },
+                        onReveal = { revealed = revealed + item.stableKey },
+                        onOpen = { openedKey = item.stableKey },
                         onToggleSelection = { onToggleSelection(item) },
                         onStartSelection = { onStartSelection(item) },
                         playback = playback,
@@ -305,6 +382,7 @@ private fun SelectionActions(
     onKeep: () -> Unit,
     onTrash: () -> Unit,
     enabled: Boolean,
+    keepLabel: Int,
 ) {
     // Two pairs, so a large font moves Trash and Keep to a second line
     // together instead of pushing Keep off the screen.
@@ -337,14 +415,14 @@ private fun SelectionActions(
                     contentColor = MaterialTheme.colorScheme.tertiaryContainer,
                 ),
             ) {
-                Text(stringResource(R.string.review_keep))
+                Text(stringResource(keepLabel))
             }
         }
     }
 }
 
 /**
- * Shows "N kept" until the user taps Undo or swipes the bar away.
+ * Shows "N kept" (or "N put back") until the user taps Undo or swipes the bar away.
  * A database error shows the failure text and no Undo action.
  *
  * [SnackbarDuration.Indefinite] has no timer. A short bar is easy to miss
@@ -363,13 +441,15 @@ private fun KeepSnackbar(
 ) {
     val message = when (notice) {
         is ReviewNotice.Kept -> stringResource(R.string.review_kept, notice.count)
+        is ReviewNotice.PutBack -> stringResource(R.string.review_put_back_done, notice.count)
         ReviewNotice.KeepFailed -> stringResource(R.string.review_keep_failed)
+        ReviewNotice.PutBackFailed -> stringResource(R.string.review_put_back_failed)
         ReviewNotice.UndoFailed -> stringResource(R.string.review_undo_failed)
         ReviewNotice.TrashFailed -> stringResource(R.string.review_trash_failed)
         null -> null
     }
     val undo = stringResource(R.string.review_undo)
-    val offerUndo = notice is ReviewNotice.Kept
+    val offerUndo = notice is ReviewNotice.Kept || notice is ReviewNotice.PutBack
     LaunchedEffect(notice) {
         val text = message ?: return@LaunchedEffect
         val result = hostState.showSnackbar(

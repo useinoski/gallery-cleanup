@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.review
 import android.content.IntentSender
 import androidx.lifecycle.SavedStateHandle
 import com.useinoski.gallerycleanup.data.AnalysisOutcome
+import com.useinoski.gallerycleanup.data.KeptResult
 import com.useinoski.gallerycleanup.data.ReviewStatus
 import com.useinoski.gallerycleanup.data.ScanCategory
 import com.useinoski.gallerycleanup.data.ScanResult
@@ -12,6 +13,7 @@ import com.useinoski.gallerycleanup.model.MediaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -381,6 +383,70 @@ class ReviewViewModelTest {
         assertNull(vm.keepNotice.value)
     }
 
+    @Test
+    fun theVisitCountsEachKeptFileOnceAndUndoTakesItOut() = runTest {
+        val upstream = MutableStateFlow((1L..3L).map { id -> row(id = id, category = ScanCategory.People) })
+        val viewModel = viewModel(MediaCategory.People, upstream, RecordingDecisions(upstream))
+        val first = item(viewModel, 1)
+        viewModel.keepOne(first)
+        viewModel.keepOne(first)
+        viewModel.keepOne(item(viewModel, 2))
+        assertEquals(2, viewModel.visit.value.kept.size)
+        viewModel.undoKeep()
+        assertEquals(setOf(MediaKey(MediaType.Image, 1)), viewModel.visit.value.kept)
+        viewModel.endVisit()
+        assertEquals(Visit(), viewModel.visit.value)
+    }
+
+    @Test
+    fun onTheKeptPageKeepPutsBackAndUndoKeepsAgain() = runTest {
+        val upstream = MutableStateFlow(
+            (1L..3L).map { id -> row(id = id, category = ScanCategory.People, status = ReviewStatus.Kept) },
+        )
+        val decisions = RecordingDecisions(upstream)
+        val viewModel = keptViewModel(upstream, decisions)
+        assertEquals(listOf(true, false, true), items(viewModel).map { item -> item.sensitive })
+        viewModel.selectAll()
+        viewModel.toggleSelection(item(viewModel, 2))
+        viewModel.keepSelected()
+
+        val putBack = listOf(MediaKey(MediaType.Image, 1), MediaKey(MediaType.Image, 3))
+        assertEquals(listOf(putBack), decisions.pending)
+        assertTrue(decisions.kept.isEmpty())
+        assertEquals(ReviewNotice.PutBack(putBack), viewModel.keepNotice.value)
+        assertEquals(listOf(2L), ids(viewModel))
+        assertEquals(Visit(), viewModel.visit.value)
+
+        viewModel.undoKeep()
+        assertEquals(listOf(putBack), decisions.kept)
+        assertEquals(listOf(1L, 2L, 3L), ids(viewModel))
+    }
+
+    @Test
+    fun aFailedPutBackSaysSoAndKeepsTheSelection() = runTest {
+        val upstream = MutableStateFlow(
+            listOf(row(id = 1, category = ScanCategory.People, status = ReviewStatus.Kept)),
+        )
+        val viewModel = keptViewModel(upstream, ThrowingDecisions(upstream, undoError = IllegalStateException("no room")))
+        viewModel.startSelection(item(viewModel, 1))
+        viewModel.keepSelected()
+        assertEquals(ReviewNotice.PutBackFailed, viewModel.keepNotice.value)
+        assertEquals(setOf("Image:1"), viewModel.selection.value)
+    }
+
+    /** Rows with an odd id come from a blurred list. */
+    private fun keptViewModel(rows: Flow<List<ScanResult>>, decisions: ReviewDecisions) = ReviewViewModel(
+        category = keptCategory,
+        states = rows.map { all ->
+            all.filter { row -> row.reviewStatus == ReviewStatus.Kept }
+                .map { row -> KeptResult(row, sensitive = row.mediaStoreId % 2 == 1L) }
+                .toKeptUiState()
+        },
+        decisions = decisions,
+        trashRequests = TrashRequestFactory { error("no trash expected") },
+        started = SharingStarted.Eagerly,
+    )
+
     private fun viewModel(
         category: MediaCategory,
         pending: Flow<List<ScanResult>>,
@@ -389,7 +455,7 @@ class ReviewViewModelTest {
         trashRequests: TrashRequestFactory<IntentSender> = TrashRequestFactory { error("no trash expected") },
     ): ReviewViewModel = ReviewViewModel(
         category = category.toReviewCategory(),
-        pending = pending,
+        states = pending.map { rows -> rows.toReviewUiState(category.toReviewCategory()) },
         decisions = decisions,
         trashRequests = trashRequests,
         savedState = savedState,
@@ -408,7 +474,7 @@ class ReviewViewModelTest {
 }
 
 class ReviewCategoryTest {
-    private val hidden = setOf(MediaCategory.Screenshots, MediaCategory.ChatImages)
+    private val hidden = setOf(MediaCategory.Screenshots, MediaCategory.ChatImages, MediaCategory.OtherAudio)
     private val blurred = setOf(MediaCategory.Sensitive, MediaCategory.Immodest)
 
     @Test
@@ -419,8 +485,7 @@ class ReviewCategoryTest {
     }
 
     @Test
-    fun screenshotsAndChatImagesAreNotReviewLists() {
-        assertEquals(setOf(MediaCategory.Screenshots, MediaCategory.ChatImages), hidden)
+    fun screenshotsChatImagesAndOtherAudioAreNotReviewLists() {
         hidden.forEach { assertFalse(it.name, it in reviewCategoryOrder) }
         // The old Home route still resolves to the MediaCategory path, not the
         // scan-bucket path. That list is empty because :core:data hides it.

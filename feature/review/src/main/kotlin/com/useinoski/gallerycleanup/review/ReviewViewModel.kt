@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
-import com.useinoski.gallerycleanup.data.ScanResult
 import com.useinoski.gallerycleanup.model.MediaKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -16,8 +15,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -40,19 +39,27 @@ internal interface ReviewDecisions {
 /**
  * What the snackbar is showing.
  *
- * [Kept] is the only case with an Undo action. [KeepFailed] and [UndoFailed]
- * are the database-error messages. A new [Kept] replaces the previous one:
- * Undo applies only to the latest successful Keep.
+ * [Kept] and [PutBack] are the only cases with an Undo action. [KeepFailed],
+ * [PutBackFailed] and [UndoFailed] are the database-error messages. A new
+ * [Kept] replaces the previous one: Undo applies only to the latest one.
  */
 internal sealed interface ReviewNotice {
     data class Kept(val keys: List<MediaKey>) : ReviewNotice {
         val count: Int get() = keys.size
     }
 
+    /** Kept items that went back to their lists. */
+    data class PutBack(val keys: List<MediaKey>) : ReviewNotice {
+        val count: Int get() = keys.size
+    }
+
+    /** Putting kept items back threw. They are still kept. */
+    data object PutBackFailed : ReviewNotice
+
     /** [ReviewDecisions.markKept] threw. The selection was not cleared. */
     data object KeepFailed : ReviewNotice
 
-    /** [ReviewDecisions.markPending] threw. Those rows are still kept. */
+    /** Undo threw. The rows stay as the notice before it said. */
     data object UndoFailed : ReviewNotice
 
     /**
@@ -63,17 +70,25 @@ internal sealed interface ReviewNotice {
 }
 
 /**
+ * What the user decided since opening the list, for the screen at its end.
+ * Sets, so the same file is never counted twice.
+ */
+internal data class Visit(
+    val removed: Set<MediaKey> = emptySet(),
+    val kept: Set<MediaKey> = emptySet(),
+)
+
+/**
  * Holds the grid for one category, plus the selection and the keep action.
  *
- * [pending] is [com.useinoski.gallerycleanup.data.RoomScanResultStore.observePending].
+ * [states] is [com.useinoski.gallerycleanup.data.RoomScanResultStore.observePending]
+ * as [ReviewUiState], or the kept items for [keptCategory].
  * That flow is cold: nothing is queried until a collector starts. A Java
  * listener would be registered in `onStart` and forgotten on rotation.
  * A [StateFlow] always has a current value, so a new collector (the screen
  * after rotation) receives the latest list immediately.
  *
- * [stateIn] turns the Room [Flow] into that [StateFlow]. `map` runs on each
- * emission, not once: every new list from the database becomes a new
- * [ReviewUiState]. [SharingStarted.WhileSubscribed] starts the query when
+ * [stateIn] turns the Room [Flow] into that [StateFlow]. [SharingStarted.WhileSubscribed] starts the query when
  * the screen collects [uiState], and stops it [STOP_TIMEOUT_MILLIS] after
  * the last collector leaves. [ReviewUiState.Loading] is the value until the
  * first list arrives. [viewModelScope] cancels this when the ViewModel is
@@ -99,7 +114,7 @@ internal sealed interface ReviewNotice {
  */
 internal class ReviewViewModel(
     private val category: ReviewCategory,
-    pending: Flow<List<ScanResult>>,
+    states: Flow<ReviewUiState>,
     private val decisions: ReviewDecisions,
     trashRequests: TrashRequestFactory<IntentSender>,
     uriExists: UriExists = UriExists { uris -> uris.toSet() },
@@ -107,8 +122,7 @@ internal class ReviewViewModel(
     started: SharingStarted = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
 ) : ViewModel() {
 
-    val uiState: StateFlow<ReviewUiState> = pending
-        .map { rows -> rows.toReviewUiState(category) }
+    val uiState: StateFlow<ReviewUiState> = states
         .stateIn(
             scope = viewModelScope,
             started = started,
@@ -123,13 +137,21 @@ internal class ReviewViewModel(
     private val _keepNotice = MutableStateFlow<ReviewNotice?>(null)
     val keepNotice: StateFlow<ReviewNotice?> = _keepNotice.asStateFlow()
 
+    private val _visit = MutableStateFlow(Visit())
+    val visit: StateFlow<Visit> = _visit.asStateFlow()
+
     private var keepInFlight = false
 
     private var trashStarting = false
 
     private val trash = TrashCoordinator(
         factory = trashRequests,
-        decisions = decisions,
+        decisions = object : ReviewDecisions by decisions {
+            override suspend fun markTrashed(keys: Collection<MediaKey>) {
+                decisions.markTrashed(keys)
+                _visit.update { visit -> Visit(visit.removed + keys, visit.kept - keys.toSet()) }
+            }
+        },
         onAllTrashed = { write(emptySet()) },
         onFailed = { _keepNotice.value = ReviewNotice.TrashFailed },
         onProgress = ::saveTrashProgress,
@@ -188,17 +210,36 @@ internal class ReviewViewModel(
      * A successful Keep replaces the snackbar, so Undo covers only this batch
      * and not an earlier one. A failed write leaves the selection in place and
      * shows [ReviewNotice.KeepFailed] instead of "N kept".
+     *
+     * On the page of kept items this is Put back: the rows go back to pending.
      */
     fun keepSelected() {
+        keep(selectedMediaKeys()) { write(emptySet()) }
+    }
+
+    /**
+     * Keep (or Put back) for just [item], from the card or the full view,
+     * without touching the selection (which holds the items picked to clear).
+     * The snackbar and Undo work the same as for [keepSelected].
+     */
+    fun keepOne(item: ReviewItem) {
+        keep(listOf(MediaKey(item.mediaType, item.id)))
+    }
+
+    private fun keep(keys: List<MediaKey>, onSaved: () -> Unit = {}) {
         if (keepInFlight || trashStarting || trash.active.value) return
-        val keys = selectedMediaKeys()
         if (keys.isEmpty()) return
         keepInFlight = true
         viewModelScope.launch {
             try {
-                decisions.markKept(keys)
-                write(emptySet())
-                _keepNotice.value = ReviewNotice.Kept(keys)
+                if (category.kept) decisions.markPending(keys) else decisions.markKept(keys)
+                onSaved()
+                if (category.kept) {
+                    _keepNotice.value = ReviewNotice.PutBack(keys)
+                } else {
+                    _keepNotice.value = ReviewNotice.Kept(keys)
+                    _visit.update { visit -> visit.copy(kept = visit.kept + keys) }
+                }
             } catch (cancelled: CancellationException) {
                 // CancellationException extends Exception. Treating it as a
                 // database failure would swallow a coroutine cancel, the same
@@ -206,30 +247,7 @@ internal class ReviewViewModel(
                 // interrupt used to stop a thread. Rethrow so the job stops.
                 throw cancelled
             } catch (_: Exception) {
-                _keepNotice.value = ReviewNotice.KeepFailed
-            } finally {
-                keepInFlight = false
-            }
-        }
-    }
-
-    /**
-     * One-at-a-time Keep: marks just [item] kept, without touching the
-     * selection (which holds the items picked to clear). The snackbar and
-     * Undo work the same as for [keepSelected].
-     */
-    fun keepOne(item: ReviewItem) {
-        if (keepInFlight || trashStarting || trash.active.value) return
-        val keys = listOf(MediaKey(item.mediaType, item.id))
-        keepInFlight = true
-        viewModelScope.launch {
-            try {
-                decisions.markKept(keys)
-                _keepNotice.value = ReviewNotice.Kept(keys)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                _keepNotice.value = ReviewNotice.KeepFailed
+                _keepNotice.value = if (category.kept) ReviewNotice.PutBackFailed else ReviewNotice.KeepFailed
             } finally {
                 keepInFlight = false
             }
@@ -290,8 +308,14 @@ internal class ReviewViewModel(
         return items.firstOrNull { it.mediaType == key.type && it.id == key.id }?.contentUri
     }
 
+    /** The user left the list. The next visit counts from zero. */
+    fun endVisit() {
+        _visit.value = Visit()
+    }
+
     /**
-     * Snackbar action. Puts the most recent successful Keep back to pending.
+     * Snackbar action. Puts the most recent successful Keep back to pending,
+     * or keeps again what was just put back.
      *
      * Undo covers only that latest Keep. A new Keep replaces this snackbar,
      * so the previous batch can no longer be restored from here.
@@ -300,11 +324,18 @@ internal class ReviewViewModel(
      * instead of clearing the snackbar.
      */
     fun undoKeep() {
-        val kept = _keepNotice.value as? ReviewNotice.Kept ?: return
+        val notice = _keepNotice.value
         viewModelScope.launch {
             try {
-                decisions.markPending(kept.keys)
-                if (_keepNotice.value == kept) {
+                when (notice) {
+                    is ReviewNotice.Kept -> {
+                        decisions.markPending(notice.keys)
+                        _visit.update { visit -> visit.copy(kept = visit.kept - notice.keys.toSet()) }
+                    }
+                    is ReviewNotice.PutBack -> decisions.markKept(notice.keys)
+                    else -> return@launch
+                }
+                if (_keepNotice.value == notice) {
                     _keepNotice.value = null
                 }
             } catch (cancelled: CancellationException) {
@@ -366,7 +397,7 @@ internal fun visibleSelection(state: ReviewUiState, stored: Set<String>): Set<St
 
 internal fun reviewViewModelFactory(
     category: ReviewCategory,
-    pending: Flow<List<ScanResult>>,
+    states: Flow<ReviewUiState>,
     decisions: ReviewDecisions,
     trashRequests: TrashRequestFactory<IntentSender>,
     uriExists: UriExists,
@@ -376,7 +407,7 @@ internal fun reviewViewModelFactory(
             @Suppress("UNCHECKED_CAST")
             return ReviewViewModel(
                 category = category,
-                pending = pending,
+                states = states,
                 decisions = decisions,
                 trashRequests = trashRequests,
                 uriExists = uriExists,

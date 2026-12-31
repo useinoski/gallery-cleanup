@@ -19,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +40,7 @@ import com.useinoski.gallerycleanup.permission.DevicePermissionReader
 import com.useinoski.gallerycleanup.permission.openAppSettings
 import com.useinoski.gallerycleanup.prefs.GalleryPreferences
 import com.useinoski.gallerycleanup.prefs.GALLERY_PREFS
+import com.useinoski.gallerycleanup.review.KeptRoute
 import com.useinoski.gallerycleanup.review.ReviewRoute
 import com.useinoski.gallerycleanup.scan.scanAppearsRunning
 import com.useinoski.gallerycleanup.ui.home.HomeScreen
@@ -77,6 +79,8 @@ fun GalleryApp(
     // True when the list was opened from Start clearing: it opens one photo
     // at a time instead of the grid.
     var reviewOneAtATime by rememberSaveable { mutableStateOf(false) }
+    // The page of kept items, opened from Home.
+    var keptOpen by rememberSaveable { mutableStateOf(false) }
     // The review settings screen, opened from Home. Saved for rotation like
     // the review route. It is not its own activity, so back is handled here.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -153,12 +157,20 @@ fun GalleryApp(
                                 settingsOpen = false
                             },
                         )
+                    } else if (keptOpen) {
+                        KeptRoute(onBack = { keptOpen = false })
                     } else if (openReview != null) {
-                        ReviewRoute(
-                            category = openReview,
-                            onBack = { reviewCategoryId = null },
-                            startOneAtATime = reviewOneAtATime,
-                        )
+                        // A fresh screen per list, so the next list does not
+                        // start where the last one was scrolled to.
+                        key(openReview) {
+                            ReviewRoute(
+                                category = openReview,
+                                onBack = { reviewCategoryId = null },
+                                startOneAtATime = reviewOneAtATime,
+                                next = state.flaggedCounts.nextToClear(openReview, state.visibleTiles),
+                                onOpenNext = { category -> reviewCategoryId = category.id },
+                            )
+                        }
                     } else {
                         HomeScreen(
                             access = access,
@@ -218,6 +230,8 @@ fun GalleryApp(
                             onOpenReviewSettings = { settingsOpen = true },
                             videoScanningEnabled = state.videoScanningEnabled,
                             onVideoScanningChange = viewModel::setVideoScanningEnabled,
+                            keptCount = state.keptCount,
+                            onOpenKept = { keptOpen = true },
                         )
                     }
                 }

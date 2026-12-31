@@ -373,7 +373,6 @@ class GalleryScreenTest {
                     MediaCategory.People -> 5
                     MediaCategory.Videos -> 1
                     MediaCategory.Music -> 7
-                    MediaCategory.OtherAudio -> 4
                     else -> 0
                 }
             },
@@ -411,9 +410,7 @@ class GalleryScreenTest {
         compose.onNodeWithContentDescription("Suggestive: 0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Experimental: 0").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Music: 7").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Music: 7").assertHasClickAction()
-        compose.onNodeWithContentDescription("Voice notes and other audio: 4").assertHasClickAction()
         compose.onAllNodesWithText("Screenshots", substring = true).assertCountEquals(0)
         compose.onAllNodesWithText("Unflagged").assertCountEquals(0)
         compose.onNodeWithContentDescription("Nudity: 2").assertHasClickAction()
@@ -427,7 +424,7 @@ class GalleryScreenTest {
         val opened = mutableListOf<MediaCategory>()
         val flagged = HomeTileCounts(
             pending = homeTiles.associateWith { category ->
-                if (category == MediaCategory.Sensitive || category == MediaCategory.OtherAudio) 2 else 0
+                if (category == MediaCategory.Sensitive || category == MediaCategory.Videos) 2 else 0
             },
         )
         compose.setContent {
@@ -459,43 +456,51 @@ class GalleryScreenTest {
             }
         }
         compose.onNodeWithContentDescription("Nudity: 2").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("Voice notes and other audio: 2").performScrollTo().performClick()
-        assertEquals(listOf(MediaCategory.Sensitive, MediaCategory.OtherAudio), opened)
+        compose.onNodeWithContentDescription("Videos: 2").performScrollTo().performClick()
+        assertEquals(listOf(MediaCategory.Sensitive, MediaCategory.Videos), opened)
         compose.onNodeWithContentDescription("Music: 0").assertHasNoClickAction()
         compose.onNodeWithContentDescription("Suggestive: 0").assertHasNoClickAction()
     }
 
     @Test
-    fun otherAudioIsListedButNotCountedOrOpenedByStartClearing() {
+    fun aLibraryOfCleanAudioIsAllClearAndHasNoList() {
+        // showCounts has 1,438 audio files without music in the library.
+        showCounts(emptyMap())
+
+        compose.onNodeWithText("All clear. Nothing is waiting.").assertIsDisplayed()
+        compose.onAllNodesWithText("Start clearing").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Music: 0").performScrollTo().assertHasNoClickAction()
+        compose.onAllNodesWithText("other audio", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText("1,438").assertCountEquals(0)
+    }
+
+    @Test
+    fun startClearingOpensTheFirstListWithItems() {
         val cleared = mutableListOf<MediaCategory>()
-        showCounts(
-            mapOf(MediaCategory.People to 5, MediaCategory.Music to 3, MediaCategory.OtherAudio to 1438),
-            onStartClearing = { cleared += it },
-        )
+        showCounts(mapOf(MediaCategory.People to 5, MediaCategory.Music to 3), onStartClearing = { cleared += it })
 
         compose.onNodeWithText("8").assertIsDisplayed()
         compose.onNodeWithText("items left to clear").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Voice notes and other audio: 1,438").performScrollTo().assertHasClickAction()
         compose.onNodeWithText("Start clearing").performScrollTo().performClick()
         assertEquals(listOf(MediaCategory.People), cleared)
     }
 
     @Test
-    fun onlyOtherAudioLeftIsAllClearAndTheListStillOpens() {
-        val opened = mutableListOf<MediaCategory>()
-        showCounts(mapOf(MediaCategory.OtherAudio to 1438), onOpenReview = { opened += it })
+    fun listsShowBeforeAScanHasRunWhenSomethingIsWaiting() {
+        showCounts(mapOf(MediaCategory.Music to 4), phase = ScanPhase.Idle)
 
-        compose.onNodeWithText("All clear. Nothing is waiting.").assertIsDisplayed()
-        compose.onAllNodesWithText("Start clearing").assertCountEquals(0)
-        compose.onNodeWithContentDescription("Voice notes and other audio: 1,438").performScrollTo().performClick()
-        assertEquals(listOf(MediaCategory.OtherAudio), opened)
+        compose.onNodeWithContentDescription("Music: 4").performScrollTo().assertIsDisplayed()
     }
 
     @Test
-    fun otherAudioStaysListedBeforeAScanHasRun() {
-        showCounts(mapOf(MediaCategory.OtherAudio to 4), phase = ScanPhase.Idle)
-
-        compose.onNodeWithContentDescription("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
+    fun keptItemsHaveTheirOwnRowOnlyWhenThereAreSome() {
+        var opened = 0
+        val kept = mutableStateOf(0)
+        showCounts(emptyMap(), keptCount = { kept.value }, onOpenKept = { opened += 1 })
+        compose.onAllNodesWithText("Items you kept").assertCountEquals(0)
+        compose.runOnIdle { kept.value = 1200 }
+        compose.onNodeWithContentDescription("Items you kept: 1,200").performScrollTo().performClick()
+        assertEquals(1, opened)
     }
 
     /** Home with full photo and video access and [pending] items in the lists. */
@@ -504,6 +509,8 @@ class GalleryScreenTest {
         phase: ScanPhase = ScanPhase.Completed,
         onOpenReview: (MediaCategory) -> Unit = {},
         onStartClearing: (MediaCategory) -> Unit = {},
+        keptCount: () -> Int = { 0 },
+        onOpenKept: () -> Unit = {},
     ) {
         compose.setContent {
             GalleryTheme {
@@ -531,6 +538,8 @@ class GalleryScreenTest {
                     flaggedCounts = HomeTileCounts(pending = homeTiles.associateWith { tile -> pending[tile] ?: 0 }),
                     onOpenReview = onOpenReview,
                     onStartClearing = onStartClearing,
+                    keptCount = keptCount(),
+                    onOpenKept = onOpenKept,
                 )
             }
         }
@@ -688,7 +697,7 @@ class GalleryScreenTest {
         compose.onAllNodesWithContentDescription("People: 3").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("People: 0").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("Music: 3").assertCountEquals(0)
-        compose.onNodeWithContentDescription("Voice notes and other audio: 3").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Videos: 3").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Settings").performScrollTo().performClick()
         assertEquals(1, settingsOpened)
     }
