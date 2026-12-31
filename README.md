@@ -34,7 +34,7 @@ The debug build also installs with Android Studio's Run button. The first screen
 
 `assembleDebug` produces `app/build/outputs/apk/debug/app-debug.apk`.
 
-The release build (R8 shrinking, upload-key signing) and every Play Console answer are in [docs/play-release.md](docs/play-release.md). The privacy policy text is [docs/privacy-policy.md](docs/privacy-policy.md).
+The release build (R8 shrinking, upload-key signing) and every Play Console answer are in [docs/play-release.md](docs/play-release.md). The privacy policy text is [docs/privacy-policy.md](docs/privacy-policy.md), and the store listing text is in [docs/store-listing.md](docs/store-listing.md).
 
 `test` runs JVM unit tests. It does not need a phone. The Compose UI tests live in `app/src/testDebug` because the Compose test manifest is a debug artifact, so they run as part of `testDebugUnitTest`. `test` also runs the merged-manifest guard described below.
 
