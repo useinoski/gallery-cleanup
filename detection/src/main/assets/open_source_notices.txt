@@ -94,6 +94,12 @@ and the app does not ship INTERNET or ACCESS_NETWORK_STATE.
    can be wrong; the app lists the file for review and does not delete
    anything by itself.
 
+   Tahir adds one small logistic head (music_instrument_head.bin) that tells
+   music with instruments from voices alone. It was trained on recordings
+   marked CC0, public domain or CC BY on archive.org, including LibriVox.
+   They are listed with their licences in tools/music-check of the source
+   code. No training recording is included in the app.
+
 Apache License 2.0, for the Marqo weights, YAMNet and LiteRT
 ---------------------------------------------------------
 

@@ -197,6 +197,7 @@ private fun ReviewRouteBody(
         thumbnails = loader,
         audioDetails = audioLoader,
         playback = player.playback,
+        videoOutput = player,
         onTogglePlay = player::toggle,
         onStopPlay = player::stop,
         selectedKeys = selectedKeys,

@@ -14,11 +14,15 @@ import com.useinoski.gallerycleanup.model.MediaCategory
  *
  * [sensitive] means "blurred". The grid, the selected cell and tap-to-reveal
  * all read this one flag, so no screen code switches on a category.
+ *
+ * [playsVideos] puts a play button on videos. Only Music does: a video is in
+ * that list for its sound, which its thumbnail does not show.
  */
 internal data class ReviewCategory(
     val key: String,
     val titleRes: Int,
     val sensitive: Boolean,
+    val playsVideos: Boolean = false,
 )
 
 /**
@@ -33,6 +37,7 @@ internal fun MediaCategory.toReviewCategory(): ReviewCategory = ReviewCategory(
     key = id,
     titleRes = reviewTitleRes(),
     sensitive = sensitive,
+    playsVideos = this == MediaCategory.Music,
 )
 
 // Screenshots and ChatImages keep a title only because an old route can still

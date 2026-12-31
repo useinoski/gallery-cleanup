@@ -3,6 +3,7 @@ package com.useinoski.gallerycleanup.detection
 import com.useinoski.gallerycleanup.detection.anime.AnimeVersions
 import com.useinoski.gallerycleanup.detection.drink.AlcoholGamblingVersions
 import com.useinoski.gallerycleanup.detection.music.MusicDetector
+import com.useinoski.gallerycleanup.detection.music.MusicInstrumentHead
 import com.useinoski.gallerycleanup.detection.nsfw.NsfwVersions
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -26,6 +27,7 @@ class ThirdPartyNoticesTest {
         assertTrue(text.contains("No face is identified"))
         assertTrue(text.contains(AlcoholGamblingVersions.MODEL_SHA256))
         assertTrue(text.contains(MusicDetector.SHA256))
+        assertTrue(text.contains(MusicInstrumentHead.ASSET_NAME))
         assertEquals(7, ThirdPartyNotices.components.size)
     }
 }

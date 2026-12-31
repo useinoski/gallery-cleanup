@@ -38,6 +38,8 @@ internal data class ReviewItem(
     val contentUri: String,
     /** [ReviewCategory.sensitive]. Plain and selected cells both read this. */
     val sensitive: Boolean,
+    /** A video with a play button on its picture. False for audio, which always has one. */
+    val playsVideo: Boolean = false,
 )
 
 /** Image 5 and video 5 are different files. The id alone is not a key. */
@@ -77,5 +79,6 @@ private fun ScanResult.toReviewItemOrNull(category: ReviewCategory): ReviewItem?
         mediaType = mediaType,
         contentUri = contentUri,
         sensitive = category.sensitive,
+        playsVideo = category.playsVideos && mediaType == MediaType.Video,
     )
 }

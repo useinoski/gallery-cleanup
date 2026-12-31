@@ -466,6 +466,77 @@ class GalleryScreenTest {
     }
 
     @Test
+    fun otherAudioIsListedButNotCountedOrOpenedByStartClearing() {
+        val cleared = mutableListOf<MediaCategory>()
+        showCounts(
+            mapOf(MediaCategory.People to 5, MediaCategory.Music to 3, MediaCategory.OtherAudio to 1438),
+            onStartClearing = { cleared += it },
+        )
+
+        compose.onNodeWithText("8").assertIsDisplayed()
+        compose.onNodeWithText("items left to clear").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Voice notes and other audio: 1,438").performScrollTo().assertHasClickAction()
+        compose.onNodeWithText("Start clearing").performScrollTo().performClick()
+        assertEquals(listOf(MediaCategory.People), cleared)
+    }
+
+    @Test
+    fun onlyOtherAudioLeftIsAllClearAndTheListStillOpens() {
+        val opened = mutableListOf<MediaCategory>()
+        showCounts(mapOf(MediaCategory.OtherAudio to 1438), onOpenReview = { opened += it })
+
+        compose.onNodeWithText("All clear. Nothing is waiting.").assertIsDisplayed()
+        compose.onAllNodesWithText("Start clearing").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Voice notes and other audio: 1,438").performScrollTo().performClick()
+        assertEquals(listOf(MediaCategory.OtherAudio), opened)
+    }
+
+    @Test
+    fun otherAudioStaysListedBeforeAScanHasRun() {
+        showCounts(mapOf(MediaCategory.OtherAudio to 4), phase = ScanPhase.Idle)
+
+        compose.onNodeWithContentDescription("Voice notes and other audio: 4").performScrollTo().assertIsDisplayed()
+    }
+
+    /** Home with full photo and video access and [pending] items in the lists. */
+    private fun showCounts(
+        pending: Map<MediaCategory, Int>,
+        phase: ScanPhase = ScanPhase.Completed,
+        onOpenReview: (MediaCategory) -> Unit = {},
+        onStartClearing: (MediaCategory) -> Unit = {},
+    ) {
+        compose.setContent {
+            GalleryTheme {
+                HomeScreen(
+                    access = LibraryAccess(
+                        images = PermissionState.Full,
+                        videos = PermissionState.Full,
+                        audio = PermissionState.Full,
+                    ),
+                    counts = MediaCounts(images = 20, videos = 4, music = 3, otherAudio = 1438),
+                    audioScanningEnabled = true,
+                    loading = false,
+                    failed = false,
+                    sdkInt = 34,
+                    onSelectMore = {},
+                    onAllowAll = {},
+                    onAllowImages = {},
+                    onAllowVideos = {},
+                    onTurnOnAudio = {},
+                    onOpenSettings = {},
+                    onRetry = {},
+                    scan = ScanProgress(phase = phase, byType = emptyList(), detail = null),
+                    onStartScan = {},
+                    onCancelScan = {},
+                    flaggedCounts = HomeTileCounts(pending = homeTiles.associateWith { tile -> pending[tile] ?: 0 }),
+                    onOpenReview = onOpenReview,
+                    onStartClearing = onStartClearing,
+                )
+            }
+        }
+    }
+
+    @Test
     fun accessRevokedTellsTheUserToGrantAccessAgain() {
         compose.setContent {
             GalleryTheme {

@@ -3,7 +3,8 @@
 Usage: python3 -I score.py FILE...   (needs ffmpeg, numpy, ai-edge-litert)
 
 Prints, per file, the values MusicMath.summarize stores: music (second-highest
-window), share of music windows, instrument, voice and speech. The app lists a
+window), share of music windows with instruments (and, in brackets, without the
+instrument check), instrument, voice and speech. The app lists a
 file as music when share >= FlagPolicy.MUSIC_SHARE_THRESHOLD (0.30).
 """
 import json
@@ -14,7 +15,9 @@ import sys
 import numpy as np
 from ai_edge_litert.interpreter import Interpreter
 
-MODEL = pathlib.Path(__file__).resolve().parents[2] / "detection/src/main/assets/yamnet_float32_mediapipe_v1.tflite"
+ASSETS = pathlib.Path(__file__).resolve().parents[2] / "detection/src/main/assets"
+MODEL = ASSETS / "yamnet_float32_mediapipe_v1.tflite"
+HEAD = np.frombuffer((ASSETS / "music_instrument_head.bin").read_bytes(), "<f4").astype(float)
 N = 15600
 MUSIC, SPEECH = 132, 0
 INSTRUMENTS, GENRES, VOICE, CHANT = range(133, 211), range(211, 277), range(24, 33), [27, 28]
@@ -54,6 +57,12 @@ def windows(a):
     return out
 
 
+def instruments(s):
+    """MusicInstrumentHead.hearsInstruments for every window."""
+    p = np.clip(s.astype(float), 1e-5, 1 - 1e-5)
+    return np.log(p / (1 - p)) @ HEAD[:-1] + HEAD[-1] >= 0
+
+
 def second(v):
     v = sorted(v)
     return v[-2] if len(v) > 1 else (v[0] if v else 0.0)
@@ -76,8 +85,9 @@ def main():
         s = np.array(rows)
         inst = np.maximum(s[:, INSTRUMENTS].max(1), s[:, GENRES].max(1))
         music = second(s[:, MUSIC])
-        share = float(np.mean((s[:, MUSIC] >= .5) & (s[:, CHANT].max(1) < 0.10)))
-        print(f"{pathlib.Path(path).name[:50]:50s} music={music:.2f} share={share:.2f} "
+        musical = (s[:, MUSIC] >= .5) & (s[:, CHANT].max(1) < 0.10)
+        share = float(np.mean(musical & instruments(s)))
+        print(f"{pathlib.Path(path).name[:50]:50s} music={music:.2f} share={share:.2f} ({musical.mean():.2f}) "
               f"instrument={second(inst):.2f} voice={s[:, VOICE].max(1).mean():.2f} "
               f"speech={s[:, SPEECH].mean():.2f} windows={len(s)} -> {'MUSIC' if share >= 0.30 else 'no music'}")
 

@@ -1,5 +1,6 @@
 package com.useinoski.gallerycleanup.detection
 
+import com.useinoski.gallerycleanup.detection.music.MusicInstrumentHead
 import com.useinoski.gallerycleanup.detection.music.MusicMath
 import kotlin.math.PI
 import kotlin.math.abs
@@ -12,6 +13,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicMathTest {
+    /** Hears instruments in every window, so only the Music and Chant rules decide. */
+    private val always = MusicInstrumentHead(FloatArray(MusicMath.CLASS_COUNT), bias = 1f)
+
     @Test
     fun stereoPcmIsAveragedToMonoBetweenMinusOneAndOne() {
         val pcm = shortArrayOf(32767, -32768, 16384, 16384)
@@ -51,7 +55,7 @@ class MusicMathTest {
     @Test
     fun oneStrayMusicWindowDoesNotMakeTheWholeFileMusic() {
         val scores = listOf(window(music = 0.95f), window(music = 0.05f), window(music = 0.02f))
-        val summary = MusicMath.summarize(scores)
+        val summary = MusicMath.summarize(scores, always)
         assertEquals(0.05f, summary.getValue(MusicMath.MUSIC), 1e-6f)
         assertEquals(1f / 3f, summary.getValue(MusicMath.MUSIC_SHARE), 1e-6f)
         assertEquals(3f, summary.getValue(MusicMath.WINDOWS), 0f)
@@ -64,7 +68,7 @@ class MusicMathTest {
             window(music = 0.8f, instrument = 0.4f),
             window(music = 0.1f, speech = 0.9f),
         )
-        val summary = MusicMath.summarize(scores)
+        val summary = MusicMath.summarize(scores, always)
         assertEquals(0.8f, summary.getValue(MusicMath.MUSIC), 1e-6f)
         assertEquals(0.4f, summary.getValue(MusicMath.INSTRUMENT), 1e-6f)
         assertEquals(0.3f, summary.getValue(MusicMath.SPEECH), 1e-6f)
@@ -72,8 +76,8 @@ class MusicMathTest {
 
     @Test
     fun aSingleWindowUsesItsOwnScoreAndNoWindowsIsSilence() {
-        assertEquals(0.7f, MusicMath.summarize(listOf(window(music = 0.7f))).getValue(MusicMath.MUSIC), 1e-6f)
-        assertEquals(0f, MusicMath.summarize(emptyList()).getValue(MusicMath.MUSIC), 0f)
+        assertEquals(0.7f, MusicMath.summarize(listOf(window(music = 0.7f)), always).getValue(MusicMath.MUSIC), 1e-6f)
+        assertEquals(0f, MusicMath.summarize(emptyList(), always).getValue(MusicMath.MUSIC), 0f)
     }
 
     @Test
@@ -84,7 +88,23 @@ class MusicMathTest {
             window(music = 0.90f, chant = 0.0f),
             window(music = 0.05f, chant = 0.40f),
         )
-        assertEquals(0.25f, MusicMath.summarize(scores).getValue(MusicMath.MUSIC_SHARE), 1e-6f)
+        assertEquals(0.25f, MusicMath.summarize(scores, always).getValue(MusicMath.MUSIC_SHARE), 1e-6f)
+    }
+
+    @Test
+    fun musicWithoutInstrumentsDoesNotCount() {
+        // A head that listens only to the first instrument class of [window].
+        val weights = FloatArray(MusicMath.CLASS_COUNT).also { it[MusicMath.INSTRUMENT_CLASSES.first + 3] = 1f }
+        val head = MusicInstrumentHead(weights, bias = 0f)
+        val scores = listOf(
+            window(music = 0.95f, instrument = 0.9f),
+            window(music = 0.95f, instrument = 0.1f),
+            window(music = 0.95f),
+            window(music = 0.2f, instrument = 0.9f), // instruments alone do not make a window music
+        )
+        val summary = MusicMath.summarize(scores, head)
+        assertEquals(0.25f, summary.getValue(MusicMath.MUSIC_SHARE), 1e-6f)
+        assertEquals(0.95f, summary.getValue(MusicMath.MUSIC), 1e-6f)
     }
 
     private fun window(music: Float = 0f, instrument: Float = 0f, speech: Float = 0f, chant: Float = 0f): FloatArray =

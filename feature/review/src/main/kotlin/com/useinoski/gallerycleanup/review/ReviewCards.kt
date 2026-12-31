@@ -91,6 +91,7 @@ internal fun OneAtATime(
     loader: ThumbnailLoader,
     audioDetails: AudioDetailsLoader,
     playback: AudioPlayback,
+    videoOutput: VideoOutput,
     onTogglePlay: (String) -> Unit,
     sdkInt: Int,
     enabled: Boolean,
@@ -108,6 +109,7 @@ internal fun OneAtATime(
                 loader = loader,
                 audioDetails = audioDetails,
                 playback = playback,
+                videoOutput = videoOutput,
                 onTogglePlay = onTogglePlay,
                 sdkInt = sdkInt,
                 enabled = enabled,
@@ -217,6 +219,7 @@ private fun SwipeCard(
     loader: ThumbnailLoader,
     audioDetails: AudioDetailsLoader,
     playback: AudioPlayback,
+    videoOutput: VideoOutput,
     onTogglePlay: (String) -> Unit,
     sdkInt: Int,
     enabled: Boolean,
@@ -323,6 +326,11 @@ private fun SwipeCard(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(40.dp),
             )
+        }
+        if (item.playsVideo) {
+            VideoPlayback(item, playback, videoOutput, buttonSize = 64.dp, Alignment.BottomCenter) {
+                onTogglePlay(item.contentUri)
+            }
         }
         if (item.sensitive && !revealed && sharp != null) {
             Text(

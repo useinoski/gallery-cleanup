@@ -250,14 +250,24 @@ internal object FlagPolicy {
     /**
      * Music: at least this share of the windows heard
      * ([MusicMath.MUSIC_SHARE]: Music score 0.5 or more, Chant and Mantra
-     * under 0.1).
+     * under 0.1, and instruments heard).
+     *
+     * Music means instruments. Voices alone (a nasheed without instruments,
+     * recitation, the adhan, a cappella singing) are not music (the
+     * owner's decision, 2026-12-31). A daff or other drum is an instrument.
      *
      * A share, not the loudest window, because Quran recitation has short
      * stretches the model calls music. usein's three recitation uploads
      * (2026-12-06) had up to 19% of windows with Music over 0.5; with the
-     * Chant/Mantra rule that falls to 0 to 4%. Music tracks had 80 to 100%,
-     * and speech with background music 10 dB under the voice 35 to 80%.
-     * Music 20 dB under speech is mostly missed.
+     * Chant/Mantra rule that falls to 0 to 4%. Music tracks had 80 to 100%.
+     *
+     * With the instrument head, on recordings it was not trained on (files
+     * listed, before -> after): full songs 100 -> 100%, singing without
+     * instruments 24 -> 1%, voice-only nasheeds 78 -> 19%, speech over a
+     * voice-only nasheed 23 to 83 -> 0 to 8%, recitation and adhan 0%.
+     * The price is quiet instruments: music 10 dB under speech 83 -> 55%,
+     * 15 dB under 54 -> 14%. Music 20 dB under speech is missed.
+     * See `tools/music-check`.
      */
     const val MUSIC_SHARE_THRESHOLD = 0.30f
 
@@ -265,8 +275,9 @@ internal object FlagPolicy {
      * Bump when the music rule or model changes, so [VideoMusicRescan]
      * listens to every video once more. Audio files follow [AUDIO_RULE].
      * v1: first music check.
+     * v2: voices alone are no longer music.
      */
-    const val MUSIC_RULES_VERSION = 1
+    const val MUSIC_RULES_VERSION = 2
     private const val FACE_THRESHOLD = 1f
 
     val BALANCED = NudityThresholds(sensitive = SENSITIVE_NSFW, immodest = IMMODEST_NSFW)
@@ -305,7 +316,8 @@ internal object FlagPolicy {
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
     // v3: the music model listens to each audio file (see [audioCategories]).
-    const val AUDIO_RULE = "audio-manual-review|v3"
+    // v4: voices alone are no longer music, nor is a file that cannot be heard.
+    const val AUDIO_RULE = "audio-manual-review|v4"
     const val NONE = "none"
 
     fun decide(signals: ImageSignals, nudity: NudityThresholds = BALANCED): FlagDecision =
@@ -402,12 +414,13 @@ internal object FlagPolicy {
      * gave (Music or OtherAudio from IS_MUSIC and the voice-note check, plus
      * Old items). When the music model listened ([music] not null), it
      * replaces the metadata guess: a Quran recitation in the Music folder is
-     * not music, and a song forwarded as a voice note is. When the check
-     * failed, the metadata guess stays. Every audio file is still exactly
-     * one of Music or OtherAudio.
+     * not music, nor is a nasheed without instruments, and a song forwarded
+     * as a voice note is. When the check failed (the phone cannot decode the
+     * file) the file is OtherAudio: IS_MUSIC depends on the folder, not on
+     * what the file sounds like. Every audio file is still exactly one of
+     * Music or OtherAudio.
      */
     fun audioCategories(music: DetectionResult?, ruleCategories: Set<MediaCategory>): Set<MediaCategory> {
-        if (music == null) return ruleCategories
         val heard = if (hasMusic(music)) MediaCategory.Music else MediaCategory.OtherAudio
         return ruleCategories - MediaCategory.Music - MediaCategory.OtherAudio + heard
     }
