@@ -562,6 +562,53 @@ class ReviewScreenTest {
     }
 
     @Test
+    fun aVideoInMusicPlaysFromTheGridAndTheCard() {
+        val playback = mutableStateOf(AudioPlayback())
+        val video = scanned().copy(mediaType = MediaType.Video)
+        compose.setContent {
+            MaterialTheme {
+                ReviewScreen(
+                    category = MediaCategory.Music.toReviewCategory(),
+                    state = listOf(video).toReviewUiState(MediaCategory.Music.toReviewCategory()),
+                    onBack = {},
+                    thumbnails = ThumbnailLoader { _, _ -> bitmap },
+                    playback = playback.value,
+                    onTogglePlay = { uri ->
+                        playback.value = AudioPlayback(playing = uri.takeIf { it != playback.value.playing })
+                    },
+                    onStopPlay = { playback.value = AudioPlayback() },
+                )
+            }
+        }
+        for (view in listOf("grid", "card")) {
+            compose.onAllNodesWithTag(VIDEO_TAG).assertCountEquals(0)
+            compose.onNodeWithContentDescription("Play").performClick()
+            compose.runOnIdle { assertEquals(view, video.contentUri, playback.value.playing) }
+            compose.onNodeWithTag(VIDEO_TAG).assertIsDisplayed()
+            compose.runOnIdle { playback.value = playback.value.copy(videoAspect = 9f / 16f) }
+            compose.onNodeWithTag(VIDEO_TAG).assertIsDisplayed()
+            compose.onNodeWithContentDescription("Stop").performClick()
+            compose.onAllNodesWithTag(VIDEO_TAG).assertCountEquals(0)
+            compose.runOnIdle { playback.value = AudioPlayback(failed = video.contentUri) }
+            compose.onNodeWithText("Couldn't play this file.").assertIsDisplayed()
+            compose.runOnIdle { playback.value = AudioPlayback() }
+            if (view == "grid") compose.onNodeWithText("One at a time").performClick()
+        }
+    }
+
+    @Test
+    fun onlyVideosInMusicGetAPlayButton() {
+        for (category in reviewCategoryOrder) {
+            for (type in listOf(MediaType.Image, MediaType.Video)) {
+                val review = category.toReviewCategory()
+                val state = listOf(scanned().copy(mediaType = type)).toReviewUiState(review) as ReviewUiState.Items
+                val expected = category == MediaCategory.Music && type == MediaType.Video
+                assertEquals("$category $type", expected, state.items.single().playsVideo)
+            }
+        }
+    }
+
+    @Test
     fun skippedItemsAreNotCalledDecided() {
         compose.setContent {
             MaterialTheme {

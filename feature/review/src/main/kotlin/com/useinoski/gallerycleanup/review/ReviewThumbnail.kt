@@ -205,6 +205,9 @@ internal fun ReviewThumbnail(
     onToggleSelection: () -> Unit,
     onStartSelection: () -> Unit,
     modifier: Modifier = Modifier,
+    playback: AudioPlayback = AudioPlayback(),
+    videoOutput: VideoOutput = NoVideoOutput,
+    onTogglePlay: () -> Unit = {},
 ) {
     var bitmap by remember(item.contentUri) { mutableStateOf<Bitmap?>(null) }
     // Null while the load is in flight. A failed load stays null, and that is
@@ -306,6 +309,9 @@ internal fun ReviewThumbnail(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(32.dp),
             )
+        }
+        if (item.playsVideo) {
+            VideoPlayback(item, playback, videoOutput, buttonSize = 40.dp, Alignment.BottomStart, onTogglePlay)
         }
         // Drawn after the bitmap, so a blurred photo stays blurred and the
         // check stays sharp on top of it.

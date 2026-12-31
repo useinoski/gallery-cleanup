@@ -89,6 +89,7 @@ internal fun ReviewScreen(
     onKeepOne: (ReviewItem) -> Unit = {},
     audioDetails: AudioDetailsLoader = AudioDetailsLoader { null },
     playback: AudioPlayback = AudioPlayback(),
+    videoOutput: VideoOutput = NoVideoOutput,
     onTogglePlay: (String) -> Unit = {},
     onStopPlay: () -> Unit = {},
 ) {
@@ -236,6 +237,7 @@ internal fun ReviewScreen(
                     loader = thumbnails,
                     audioDetails = audioDetails,
                     playback = playback,
+                    videoOutput = videoOutput,
                     onTogglePlay = onTogglePlay,
                     sideActions = if (besideCard) cardActions else null,
                     sdkInt = sdkInt,
@@ -286,6 +288,9 @@ internal fun ReviewScreen(
                         },
                         onToggleSelection = { onToggleSelection(item) },
                         onStartSelection = { onStartSelection(item) },
+                        playback = playback,
+                        videoOutput = videoOutput,
+                        onTogglePlay = { onTogglePlay(item.contentUri) },
                     )
                 }
             }
