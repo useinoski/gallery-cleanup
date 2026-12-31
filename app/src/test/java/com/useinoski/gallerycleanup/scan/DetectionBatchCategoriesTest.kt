@@ -226,7 +226,7 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
-    fun audioIsSplitIntoMusicAndVoiceNotesFromOneLookup() = runTest {
+    fun audioNothingListenedToIsOtherAudioWhateverItsFlagsSay() = runTest {
         val song = recentAudio(1, "Music/Album/", "01 Track.mp3", "audio/mpeg")
         val voiceNote = recentAudio(
             2,
@@ -253,7 +253,7 @@ class DetectionBatchCategoriesTest {
             .onBatch(listOf(song, voiceNote, memo, ringtone, video))
 
         assertEquals(listOf(setOf(1L, 2L, 3L, 4L)), lookups)
-        assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[MediaKey(MediaType.Audio, 1)])
+        assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 1)])
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 2)])
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 3)])
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 4)])
@@ -268,7 +268,7 @@ class DetectionBatchCategoriesTest {
     }
 
     @Test
-    fun theMusicModelDecidesMusicForAudioFilesAndAFailureKeepsTheMetadataSplit() = runTest {
+    fun theMusicModelDecidesMusicForAudioFilesAndAFailureIsNotMusic() = runTest {
         // IS_MUSIC set, but the model hears recitation: not music.
         val recitation = recentAudio(1, "Music/Quran/", "001 Al-Fatiha.mp3", "audio/mpeg")
         // A song forwarded as a voice note: music.
@@ -278,8 +278,8 @@ class DetectionBatchCategoriesTest {
             "PTT-20261126-WA0002.opus",
             "audio/ogg",
         )
-        // The model failed: IS_MUSIC still decides.
-        val undecoded = recentAudio(3, "Music/", "song.mp3", "audio/mpeg")
+        // The phone cannot decode it: IS_MUSIC does not make it music.
+        val undecoded = recentAudio(3, "Music/", "song.rm", "audio/x-pn-realaudio")
         val facts = AudioFactsSource { ids -> ids.associateWith { AudioFacts(isMusic = true, isRecording = false) } }
         val heard = mapOf(1L to 0.05f, 2L to 0.95f)
         val listened = mutableListOf<Long>()
@@ -301,7 +301,7 @@ class DetectionBatchCategoriesTest {
         assertEquals(listOf(1L, 2L, 3L), listened.sorted())
         assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 1)])
         assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[MediaKey(MediaType.Audio, 2)])
-        assertEquals(setOf(MediaCategory.Music), analysis.categoriesByKey[MediaKey(MediaType.Audio, 3)])
+        assertEquals(setOf(MediaCategory.OtherAudio), analysis.categoriesByKey[MediaKey(MediaType.Audio, 3)])
         analysis.upserted.forEach { row -> assertEquals(FlagPolicy.AUDIO_RULE, row.modelVersion) }
     }
 

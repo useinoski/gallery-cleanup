@@ -74,8 +74,11 @@ class MusicCheckTest {
     }
 
     @Test
-    fun aFailedAudioCheckKeepsTheMetadataGuess() {
-        assertEquals(setOf(MediaCategory.Music), FlagPolicy.audioCategories(null, setOf(MediaCategory.Music)))
+    fun aFileThatCannotBeHeardIsNotMusic() {
+        assertEquals(
+            setOf(MediaCategory.OtherAudio, MediaCategory.OldItems),
+            FlagPolicy.audioCategories(null, setOf(MediaCategory.Music, MediaCategory.OldItems)),
+        )
     }
 
     @Test

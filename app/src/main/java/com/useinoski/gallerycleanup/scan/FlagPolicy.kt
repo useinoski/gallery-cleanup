@@ -316,7 +316,7 @@ internal object FlagPolicy {
     // v2: audio is split into Music and OtherAudio. Bumping the version makes
     // rows from v1 (no category rows) eligible for the rescan pass once.
     // v3: the music model listens to each audio file (see [audioCategories]).
-    // v4: voices alone are no longer music.
+    // v4: voices alone are no longer music, nor is a file that cannot be heard.
     const val AUDIO_RULE = "audio-manual-review|v4"
     const val NONE = "none"
 
@@ -415,12 +415,12 @@ internal object FlagPolicy {
      * Old items). When the music model listened ([music] not null), it
      * replaces the metadata guess: a Quran recitation in the Music folder is
      * not music, nor is a nasheed without instruments, and a song forwarded
-     * as a voice note is. When the check
-     * failed, the metadata guess stays. Every audio file is still exactly
-     * one of Music or OtherAudio.
+     * as a voice note is. When the check failed (the phone cannot decode the
+     * file) the file is OtherAudio: IS_MUSIC depends on the folder, not on
+     * what the file sounds like. Every audio file is still exactly one of
+     * Music or OtherAudio.
      */
     fun audioCategories(music: DetectionResult?, ruleCategories: Set<MediaCategory>): Set<MediaCategory> {
-        if (music == null) return ruleCategories
         val heard = if (hasMusic(music)) MediaCategory.Music else MediaCategory.OtherAudio
         return ruleCategories - MediaCategory.Music - MediaCategory.OtherAudio + heard
     }

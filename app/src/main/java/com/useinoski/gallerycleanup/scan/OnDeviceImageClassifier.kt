@@ -135,7 +135,7 @@ internal class OnDeviceImageClassifier(
     /**
      * The music check for an audio file or a video's sound track. Null when
      * the sound could not be decoded or the model failed: a video then
-     * keeps its frame results, and an audio file keeps the IS_MUSIC guess.
+     * keeps its frame results, and an audio file goes to OtherAudio.
      * A file with no sound track scores as no music, not null.
      */
     suspend fun listen(item: MediaItem): DetectionResult? = try {

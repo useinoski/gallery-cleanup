@@ -60,12 +60,12 @@ private object NoCategoryRule : CategoryRule {
  *
  * Audio files go through [classifyAudio], the music model. When it heard
  * the file, it decides Music or OtherAudio ([FlagPolicy.audioCategories]);
- * when it returns null (failed, or not wired) the metadata split below stays.
+ * when it returns null (failed, or not wired) the file is OtherAudio.
  *
- * Audio is split into Music and OtherAudio by [categoryRule], which needs
- * IS_MUSIC and IS_RECORDING. [MediaItem] does not carry them, so the page
- * makes ONE [AudioFactsSource.facts] call for all its audio ids before any
- * item is classified. The rescan pass rebuilds items from Room, so it gets
+ * [categoryRule] also splits audio by metadata, which needs IS_MUSIC and
+ * IS_RECORDING; the answer above replaces that split. [MediaItem] does not
+ * carry the two flags, so the page makes ONE [AudioFactsSource.facts] call
+ * for all its audio ids before any item is classified. The rescan pass rebuilds items from Room, so it gets
  * the flags the same way. If that lookup throws a [SecurityException] the
  * page stops as access revoked. Any other failure records each audio item in
  * the page as failed (so it is tried again later) and the photos and videos
@@ -259,7 +259,7 @@ internal class DetectionBatchObserver(
 
     /**
      * Categories from the detectors and the media type. Music and OtherAudio
-     * come from [categoryRule], not from here.
+     * come from [FlagPolicy.audioCategories], not from here.
      */
     private fun detectorCategories(signals: ImageSignals?, type: MediaType): Set<MediaCategory> =
         when (type) {
